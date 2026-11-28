@@ -15,6 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from media import fetch_media, valid_media
+from voice import VoiceBackend, VoiceError, build_system_prompt
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -26,6 +27,25 @@ COOKIE = 'unaite_sample'
 SESSION_TTL = 12 * 3600
 MAX_RESPONSE = 1024 * 1024
 MAX_SESSIONS = 1000
+MAX_NOTES = 1500
+MAX_UTTERANCE = 2000
+MAX_TALK_MESSAGES = 120
+LANGUAGES = {'en': 'English', 'fr': 'French', 'es': 'Spanish', 'pt': 'Portuguese', 'de': 'German'}
+VOICE_ID = re.compile(r'[A-Za-z0-9_-]{4,64}')
+# Best-effort personalization. These field names are guesses at the Pipe schema: any query that
+# errors is skipped. Check the real schema in the Playground (introspection) and adjust.
+PROFILE_QUERIES = [
+    ('Favourite artists', 'query VoiceFavArtists { me { user { favorites { artists(first: 15) '
+                          '{ edges { node { name } } } } } } }'),
+    ('Favourite tracks', 'query VoiceFavTracks { me { user { favorites { tracks(first: 15) '
+                         '{ edges { node { title } } } } } } }'),
+]
+SEARCH_QUERIES = {
+    'artists': 'query VoiceArtists($q: String!) { search(query: $q) { results { artists(first: 5) '
+               '{ edges { node { id name } } } } } }',
+    'tracks': 'query VoiceTracks($q: String!) { search(query: $q) { results { tracks(first: 5) '
+              '{ edges { node { id title duration } } } } } }',
+}
 
 
 class UpstreamError(Exception):
@@ -67,7 +87,8 @@ def load_env(path):
             continue
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
             value = value[1:-1]
-        os.environ.setdefault(key, value)
+        if value:  # An empty template line must not shadow credentials found elsewhere.
+            os.environ.setdefault(key, value)
 
 
 @dataclass
@@ -80,9 +101,30 @@ class Session:
     token_expires: float = 0
     pending: dict | None = None
     lock: threading.RLock = field(default_factory=threading.RLock)
+    talk_system: str = ''
+    talk_voice: str = ''
+    talk_messages: list = field(default_factory=list)
+    talk_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
-def create_app(config=None, *, transport=upstream_transport, media_transport=fetch_media, now=time.time, root=None):
+def collect_strings(value, out, limit=15):
+    """Gather name/title strings from an arbitrarily shaped GraphQL result."""
+    if len(out) >= limit:
+        return out
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in ('name', 'title') and isinstance(item, str) and item.strip() and item not in out:
+                out.append(item.strip()[:80])
+            else:
+                collect_strings(item, out, limit)
+    elif isinstance(value, list):
+        for item in value:
+            collect_strings(item, out, limit)
+    return out[:limit]
+
+
+def create_app(config=None, *, transport=upstream_transport, media_transport=fetch_media, now=time.time, root=None,
+               voice=None):
     root = Path(root) if root is not None else Path(__file__).resolve().parent
     settings = os.environ if config is None else config
     client_id = settings.get('DEEZER_CLIENT_ID', '').strip()
@@ -96,6 +138,9 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     sessions = {}
     guard = threading.RLock()
     sdk = root / 'node_modules/@deezer/sdk-player/build/umd/index.js'
+    if voice is None:
+        voice = VoiceBackend(settings.get('GRADIUM_API_KEY', '').strip(),
+                             settings.get('GRADIUM_VOICE_ID', '').strip())
 
     def error(name, status):
         return jsonify(error=name), status
@@ -200,7 +245,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
-            "connect-src 'self' https://*.deezer.com https://*.dzcdn.net wss://live.deezer.com; "
+            "connect-src 'self' https://*.deezer.com https://*.dzcdn.net wss://live.deezer.com "
+            "wss://api.gradium.ai wss://*.api.gradium.ai; "
             "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; "
             "worker-src 'self' blob:; form-action 'self' https://oauth.deezer.com https://account.deezer.com; "
             "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
@@ -242,6 +288,18 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     def styles():
         return send_file(root / 'public/styles.css', mimetype='text/css')
 
+    @app.get('/talk')
+    def talk_page():
+        return send_file(root / 'public/talk.html')
+
+    @app.get('/talk.js')
+    def talk_js():
+        return send_file(root / 'public/talk.js', mimetype='text/javascript')
+
+    @app.get('/talk-worklet.js')
+    def talk_worklet():
+        return send_file(root / 'public/talk-worklet.js', mimetype='text/javascript')
+
     @app.get('/sdk-player.js')
     def player_sdk():
         if not sdk.is_file():
@@ -255,7 +313,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             return error('session_capacity', 503)
         with session.lock:
             return jsonify(authenticated=bool(session.access), csrf=session.csrf, appId=app_id,
-                           sdkAvailable=sdk.is_file(), configured=bool(client_id),
+                           sdkAvailable=sdk.is_file(), configured=bool(client_id), voiceAvailable=voice.available,
                            expiresAt=int(session.token_expires * 1000) if session.access else None)
 
     @app.post('/login')
@@ -344,6 +402,115 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             return Response(data, status=status, headers=headers)
         except Exception:
             return error('media_failed', 502)
+
+    def pipe(session, query, variables=None):
+        """Run one GraphQL query as the session's Deezer user; None when logged out or on failure."""
+        with session.lock:
+            if not session.access or ensure_token(session) is not None:
+                return None
+            try:
+                return call(PIPE_URL, {'query': query, 'variables': variables or {}},
+                            {'Authorization': 'Bearer ' + session.access})
+            except UpstreamError:
+                return None
+
+    def deezer_profile(session):
+        lines = []
+        for label, query in PROFILE_QUERIES:
+            result = pipe(session, query)
+            if result and not result.get('errors'):
+                names = collect_strings(result.get('data'), [])
+                if names:
+                    lines.append(label + ': ' + ', '.join(names))
+        return lines
+
+    def search_tool(session):
+        def run(query, kind):
+            result = pipe(session, SEARCH_QUERIES[kind], {'q': query})
+            if result is None:
+                return 'Deezer search is unavailable: the listener is not logged in to Deezer.'
+            if result.get('errors'):
+                return 'Deezer search failed for that query.'
+            return json.dumps(result.get('data'), separators=(',', ':'))[:4000]
+        return run
+
+    def voice_body(*fields):
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) - set(fields):
+            return None
+        return body
+
+    def converse(session, text):
+        """One conversational turn under the session's talk lock; returns a Flask response."""
+        if not session.talk_lock.acquire(blocking=False):
+            return error('voice_busy', 409)
+        try:
+            if not session.talk_system:
+                return error('voice_not_started', 409)
+            if len(session.talk_messages) >= MAX_TALK_MESSAGES:
+                return error('conversation_full', 409)
+            pending = list(session.talk_messages) + [{'role': 'user', 'content': text}]
+            try:
+                reply = voice.reply(session.talk_system, pending, search_tool(session))
+            except VoiceError:
+                return error('llm_failed', 502)
+            if not active(session):
+                return error('forbidden', 403)
+            session.talk_messages = pending
+            return jsonify(reply=reply)
+        finally:
+            session.talk_lock.release()
+
+    @app.post('/api/voice/start')
+    def voice_start():
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        body = voice_body('mode', 'notes', 'voiceId', 'language')
+        if body is None:
+            return error('invalid_request', 400)
+        mode, notes = body.get('mode', 'casual'), body.get('notes', '')
+        voice_id, language = body.get('voiceId', ''), body.get('language', 'en')
+        if (mode not in ('interview', 'casual') or not isinstance(notes, str) or len(notes) > MAX_NOTES
+                or not isinstance(voice_id, str) or (voice_id and not VOICE_ID.fullmatch(voice_id))
+                or language not in LANGUAGES):
+            return error('invalid_request', 400)
+        session = g.session
+        system = build_system_prompt(mode, notes.strip(), deezer_profile(session))
+        system += f'\n\nConverse in {LANGUAGES[language]}.'
+        with session.talk_lock:
+            session.talk_system, session.talk_voice, session.talk_messages = system, voice_id, []
+        return converse(session, '(The listener just joined. Start the conversation.)')
+
+    @app.post('/api/voice/reply')
+    def voice_reply():
+        body = voice_body('text')
+        text = body.get('text') if body else None
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_UTTERANCE:
+            return error('invalid_request', 400)
+        return converse(g.session, text.strip())
+
+    @app.post('/api/voice/token')
+    def voice_token():
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        try:
+            return jsonify(token=voice.stt_token())
+        except VoiceError:
+            return error('voice_failed', 502)
+
+    @app.post('/api/voice/speak')
+    def voice_speak():
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        body = voice_body('text')
+        text = body.get('text') if body else None
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_UTTERANCE:
+            return error('invalid_request', 400)
+        try:
+            audio = voice.speak(text.strip(), g.session.talk_voice or None)
+        except VoiceError:
+            return error('voice_failed', 502)
+        return Response(audio, mimetype='audio/wav')
 
     @app.post('/logout')
     def logout():

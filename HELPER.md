@@ -2,7 +2,7 @@
 
 A local starter kit for building on the Deezer API: OAuth login, GraphQL queries through Pipe, and an optional in-browser audio player. Everything runs on `localhost:3000` in a single process.
 
-> Note: the Gradium voice models are **not** part of this repo — you bring them yourself (see "Adding voice with Gradium" below). This kit gives you the Deezer data + playback foundation to plug them into.
+> Note: a voice conversation page (`/talk`, Gradium speech + Claude) is included; you bring your own Gradium and Anthropic keys (see "Adding voice with Gradium" below). This kit gives you the Deezer data + playback foundation to plug them into.
 
 ---
 
@@ -158,7 +158,29 @@ The kit gives you: catalog search, artist/track/user data via GraphQL, real play
 
 ## 6. Adding voice with Gradium
 
-Gradium isn't wired into this repo, so you integrate it yourself. A pragmatic layout:
+### 6.1 Voice conversation page (`/talk`)
+
+`http://localhost:3000/talk` is a voice conversation (interview or casual chat) with a Claude host that speaks through Gradium.
+
+```
+mic → AudioWorklet (24 kHz PCM) → Gradium STT WebSocket (short-lived token from /api/voice/token)
+    → semantic VAD says you stopped talking → flush → /api/voice/reply (Claude + your context)
+    → /api/voice/speak (Gradium TTS, WAV) → speaker
+```
+
+Setup: add `GRADIUM_API_KEY` and `ANTHROPIC_API_KEY` to `.env` (optional `GRADIUM_VOICE_ID`), run `pip install -r requirements.txt`, and restart. Personalization comes from the mode, the "About you" notes, the language, an optional voice ID and, when you're logged in to Deezer, your favourites. The host can also search the Deezer catalog mid-conversation.
+
+| File | Role |
+|---|---|
+| `voice.py` | Gradium token + TTS calls, persona prompt, Claude turn loop with a `search_deezer` tool |
+| `app.py` | `/api/voice/start`, `/reply`, `/token`, `/speak` (CSRF-protected; the API keys stay server-side) |
+| `public/talk.*`, `public/talk-worklet.js` | Page, STT socket, turn-taking, playback, mic resampling |
+
+Tuning: `END_PROB` / `END_STEPS` in `talk.js` control how quickly it decides you've finished talking. The favourites queries in `PROFILE_QUERIES` (`app.py`) are best-effort guesses at the Pipe schema; confirm them in the Playground. The mic is muted while the host speaks, so you can't interrupt it yet.
+
+### 6.2 Building your own
+
+A pragmatic layout:
 
 ```
 gradio/ or gradium/        your voice module (client or small server)
