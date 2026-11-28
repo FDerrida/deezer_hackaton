@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from media import fetch_media, valid_media
 from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
-from culture_guide import JOIN_CUE, build_guide_prompt, context_profile, save_export, to_home_format
+from culture_guide import JOIN_CUE, MUSIC_CUES, build_guide_prompt, context_profile, save_export, to_home_format
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
@@ -593,7 +593,12 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
 
     @app.post('/api/voice/reply')
     def voice_reply():
-        body = voice_body('text')
+        body = voice_body('text', 'event')
+        if body and 'event' in body:
+            # A song ended or was stopped: a fixed hidden cue (never free text) lets the guide continue.
+            if set(body) != {'event'} or body['event'] not in MUSIC_CUES:
+                return error('invalid_request', 400)
+            return converse(g.session, MUSIC_CUES[body['event']], hidden=True)
         text = body.get('text') if body else None
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_UTTERANCE:
             return error('invalid_request', 400)

@@ -12,6 +12,9 @@
   const TTS_URL = 'wss://api.gradium.ai/api/speech/tts';
   const END_PROB = 0.5;  // Inactivity probability (longest VAD horizon) that counts as "done talking".
   const END_STEPS = 3;   // Consecutive 80 ms steps above END_PROB before the turn ends.
+  const STT_DELAY_FRAMES = 10; // 0.8 s of look-ahead (default ~1.3 s): words and commands arrive sooner.
+  // While music plays, only these count (so lyrics aren't taken as the listener's words).
+  const MUSIC_COMMANDS = /\b(stop|pause|skip|next|enough|arr[eê]te[rz]?|stoppe|suivante?|suffit|basta|halt)\b/i;
 
   function base64(bytes) {
     let binary = '';
@@ -23,7 +26,9 @@
     constructor({post, onPartial = () => {}, onUtterance = () => {}, onError = () => {}}) {
       Object.assign(this, {post, onPartial, onUtterance, onError});
       this.running = false;
-      this.muted = true;
+      // 'muted' (the guide is speaking), 'listening' (normal turns) or 'commands' (music playing).
+      this.mode = 'muted';
+      this.onCommand = null;
       this.words = []; this.highSteps = 0; this.flushing = false; this.flushId = 0;
       this.sources = new Set(); this.wav = null;
     }
@@ -58,7 +63,7 @@
       this.stt = ws;
       await new Promise((resolve, reject) => {
         ws.onopen = () => ws.send(JSON.stringify({type: 'setup', model_name: 'default', input_format: 'pcm',
-                                                  json_config: {language}}));
+                                                  json_config: {language, delay_in_frames: STT_DELAY_FRAMES}}));
         ws.onmessage = event => {
           let message;
           try { message = JSON.parse(event.data); } catch { return; }
@@ -75,17 +80,29 @@
 
     sendFrame(buffer) {
       if (!this.sttReady || !this.stt || this.stt.readyState !== WebSocket.OPEN) return;
-      // Silence while muted keeps the recognizer's clock running without hearing the guide or the music.
-      const bytes = this.muted ? new Uint8Array(buffer.byteLength) : new Uint8Array(buffer);
+      // Silence while the guide speaks keeps the recognizer's clock running without hearing itself.
+      const bytes = this.mode === 'muted' ? new Uint8Array(buffer.byteLength) : new Uint8Array(buffer);
       this.stt.send(JSON.stringify({type: 'audio', audio: base64(bytes)}));
     }
 
     handleStt(message) {
-      if (message.type === 'text' && !this.muted && typeof message.text === 'string') {
+      if (message.type === 'text' && typeof message.text === 'string') {
+        if (this.mode === 'commands') {
+          // React on the word itself, without waiting for the end of the sentence.
+          if (MUSIC_COMMANDS.test(message.text) && this.onCommand) {
+            const command = this.onCommand;
+            this.onCommand = null;
+            this.mode = 'listening';
+            this.clearWords();
+            command(message.text);
+          }
+          return;
+        }
+        if (this.mode !== 'listening') return;
         this.words.push(message.text);
         this.onPartial(this.transcript());
       } else if ((message.type === 'step' || message.type === 'vad') && Array.isArray(message.vad) && message.vad.length) {
-        if (this.muted || this.flushing || !this.words.length) return;
+        if (this.mode !== 'listening' || this.flushing || !this.words.length) return;
         const inactivity = message.vad[message.vad.length - 1].inactivity_prob;
         this.highSteps = inactivity > END_PROB ? this.highSteps + 1 : 0;
         if (this.highSteps >= END_STEPS) {
@@ -104,8 +121,17 @@
     clearWords() { this.words = []; this.highSteps = 0; }
 
     mute(on) {
-      this.muted = on;
+      this.mode = on ? 'muted' : 'listening';
+      this.onCommand = null;
       if (on) this.clearWords();
+    }
+
+    // While music plays: listen only for stop/pause/skip, then call `onCommand(text)` once.
+    listenForCommands(onCommand) {
+      this.clearWords();
+      this.flushing = false;
+      this.onCommand = onCommand;
+      this.mode = 'commands';
     }
 
     // ---- Speaking (streaming) ----

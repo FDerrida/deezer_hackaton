@@ -73,31 +73,60 @@
 
   // ---- Recommendations: the home page's cards, catalogue search and player ----
 
-  // Wait until the player finishes the track, the listener skips, or it stops progressing.
-  function waitForTrack(isPlaying) {
+  // A song playing inside the conversation. It finishes as 'ended' (played out) or 'stopped' — by voice
+  // ("stop", "pause", "skip"…), the ⏭ button or the Lecteur's Pause — and stops the audio at once.
+  function musicSession(stopAudio, setup) {
+    let finished = false, cleanups = [];
+    const engine = LIVE.engine, previousMode = engine ? engine.mode : null;
     return new Promise(resolve => {
-      let stalled = 0, last = -1;
+      const finish = reason => {
+        if (finished) return;
+        finished = true;
+        cleanups.forEach(cleanup => cleanup());
+        stopAudio();
+        LIVE.skipMusic = null;
+        $('live-skip').hidden = true;
+        if (engine && engine.mode === 'commands') engine.mode = previousMode; // Nobody said a command.
+        resolve(reason);
+      };
+      LIVE.skipMusic = () => finish('stopped');
+      $('live-skip').hidden = false;
+      const onPause = () => finish('stopped');
+      $('pause').addEventListener('click', onPause);
+      cleanups.push(() => $('pause').removeEventListener('click', onPause));
+      if (engine && engine.running) engine.listenForCommands(() => finish('stopped'));
+      setup(finish, cleanup => cleanups.push(cleanup));
+    });
+  }
+
+  function playFullTrack(isCurrent) {
+    return musicSession(() => { if (player) player.pause(); }, (finish, onCleanup) => {
+      let stalled = 0, last = -1, seenPlaying = false;
       const timer = setInterval(() => {
         const position = Number($('progress').value) || 0, duration = Number($('progress').max) || 0;
         stalled = position === last ? stalled + 1 : 0;
         last = position;
-        const ended = duration > 1 && position >= duration - 1;
-        if (ended || stalled > 20 || !isPlaying()) finish(); // 20 x 500 ms without progress: give up.
+        if (duration > 1 && position >= duration - 1) finish('ended');
+        else if (stalled > 20 || !isCurrent()) finish('ended'); // 10 s without progress: move on.
       }, 500);
-      const finish = () => { clearInterval(timer); LIVE.skipMusic = null; $('live-skip').hidden = true; resolve(); };
-      LIVE.skipMusic = finish;
-      $('live-skip').hidden = false;
+      // The player reports its state in #playback-status: react to a pause or the end immediately.
+      const observer = new MutationObserver(() => {
+        const status = $('playback-status').textContent;
+        if (/play/i.test(status) && !/paus/i.test(status)) seenPlaying = true;
+        else if (/end|complete|finish/i.test(status)) finish('ended');
+        else if (seenPlaying && /paus|stop|idle/i.test(status)) finish('stopped');
+      });
+      observer.observe($('playback-status'), {childList: true, characterData: true, subtree: true});
+      onCleanup(() => { clearInterval(timer); observer.disconnect(); });
     });
   }
 
-  function previewAudio(url) {
-    return new Promise(resolve => {
-      const audio = new Audio(url);
-      const finish = () => { audio.pause(); LIVE.skipMusic = null; $('live-skip').hidden = true; resolve(); };
-      audio.onended = audio.onerror = finish;
-      LIVE.skipMusic = finish;
-      $('live-skip').hidden = false;
-      audio.play().catch(finish);
+  function playPreview(url) {
+    const audio = new Audio(url);
+    return musicSession(() => audio.pause(), finish => {
+      audio.onended = () => finish('ended');
+      audio.onerror = () => finish('ended');
+      audio.play().catch(() => finish('ended'));
     });
   }
 
@@ -134,26 +163,39 @@
     return entry;
   }
 
+  // Resolves 'ended', 'stopped', or false if nothing could play.
   async function playRecommendation(entry) {
+    if (LIVE.skipMusic) LIVE.skipMusic(); // One song at a time.
     if (entry.track && entry.playable) {
       await selectTrack(entry.track);
       if (player && selectedTrack === entry.track) {
         $('progress').value = 0; $('progress').max = 1; // Don't mistake the previous track's end for this one's.
         player.play();
-        await waitForTrack(() => selectedTrack === entry.track);
-        player.pause();
-        return true;
+        return playFullTrack(() => selectedTrack === entry.track);
       }
     }
-    if (entry.preview) { await previewAudio(entry.preview); return true; }
+    if (entry.preview) return playPreview(entry.preview);
     return false;
   }
+
+  // After a song, the guide continues by itself: at once when it played out; after a short pause
+  // when the listener stopped it (so their own words, if they keep talking, go first).
+  function continueAfterMusic(how) {
+    clearTimeout(LIVE.continueTimer);
+    if (!LIVE.active) return;
+    const go = () => { if (LIVE.active && !LIVE.busy) turn('/api/voice/reply', {event: how === 'ended' ? 'music_ended' : 'music_stopped'}); };
+    LIVE.continueTimer = setTimeout(go, how === 'ended' ? 0 : 1500);
+  }
+
+  function cancelContinue() { clearTimeout(LIVE.continueTimer); }
 
   // ---- The conversation ----
 
   async function turn(path, body) {
     if (LIVE.busy) return;
+    cancelContinue();
     LIVE.busy = true;
+    let afterMusic = null;
     LIVE.engine.mute(true);
     clearPartial();
     state(LIVE.text.thinking);
@@ -167,19 +209,28 @@
       state(LIVE.text.speaking);
       await LIVE.engine.speak(data.reply, speech);
       // "Play the music at that moment": the song follows the guide's words; the mic stays muted.
+      if (data.end && LIVE.active) { await finish(); return; }
       for (const pending of recommendations) {
         const entry = await pending;
         if (!LIVE.active) return;
-        state('♪ ' + entry.rec.track + ' — ' + entry.rec.artist + ' · « Passer » pour reprendre la conversation.');
-        await playRecommendation(entry);
+        state('♪ ' + entry.rec.track + ' — ' + entry.rec.artist + ' · dites « stop » ou « pause » pour reprendre la conversation.');
+        const how = await playRecommendation(entry);
+        if (how) afterMusic = how;
+        if (how === 'stopped') break;
       }
-      if (data.end && LIVE.active) { await finish(); return; }
     } catch (error) {
       if (LIVE.active) liveFail(error);
     } finally {
       LIVE.engine.discard(speech);
       LIVE.busy = false;
-      if (LIVE.active) { LIVE.engine.mute(false); state(LIVE.text.listening); }
+      if (LIVE.active) {
+        LIVE.engine.mute(false);
+        state(LIVE.text.listening);
+        const typed = LIVE.pendingText;
+        LIVE.pendingText = null;
+        if (typed) setTimeout(() => turn('/api/voice/reply', {text: typed}), 0);
+        else if (afterMusic) continueAfterMusic(afterMusic);
+      }
     }
   }
 
@@ -194,8 +245,8 @@
     state('Connexion du micro…');
     LIVE.engine = new VoiceEngine({
       post: rawPost,
-      onPartial: showPartial,
-      onUtterance: text => { clearPartial(); bubble('user', text); turn('/api/voice/reply', {text}); },
+      onPartial: text => { cancelContinue(); showPartial(text); }, // They're talking: no automatic follow-up.
+      onUtterance: text => { cancelContinue(); clearPartial(); bubble('user', text); turn('/api/voice/reply', {text}); },
       onError: () => { if (LIVE.active) { $('message').textContent = 'Reconnaissance vocale déconnectée : la conversation est enregistrée.'; finish(); } },
     });
     try {
@@ -213,6 +264,7 @@
 
   function stopEngine() {
     LIVE.active = false;
+    cancelContinue();
     if (LIVE.skipMusic) LIVE.skipMusic();
     if (LIVE.engine) LIVE.engine.stop();
     clearPartial();
@@ -244,10 +296,13 @@
   $('live-form').addEventListener('submit', event => {
     event.preventDefault();
     const text = $('live-text').value.trim();
-    if (!LIVE.active || !text || LIVE.busy) return;
+    if (!LIVE.active || !text) return;
     $('live-text').value = '';
+    cancelContinue();
     clearPartial();
     bubble('user', text);
+    if (LIVE.skipMusic) LIVE.skipMusic(); // Typing during a song stops it, like saying "stop".
+    if (LIVE.busy) { LIVE.pendingText = text; return; } // Sent as soon as the current turn wraps up.
     turn('/api/voice/reply', {text});
   });
 

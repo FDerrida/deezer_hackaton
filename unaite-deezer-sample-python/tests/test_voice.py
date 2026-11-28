@@ -332,6 +332,18 @@ class VoiceRouteTests(unittest.TestCase):
                          {'reply': 'Bye!', 'play': [], 'end': True})
         self.assertEqual(self.post('/api/voice/finish', None, csrf).status_code, 200)  # The page then saves.
 
+    def test_music_events_continue_the_conversation_with_hidden_cues(self):
+        from culture_guide import MUSIC_CUES
+        csrf = self.csrf()
+        self.post('/api/voice/start', {'mode': 'guide'}, csrf)
+        for event in ('music_ended', 'music_stopped'):
+            response = self.post('/api/voice/reply', {'event': event}, csrf)
+            self.assertEqual(response.status_code, 200, event)
+            _, turns = self.voice.guide_calls[-1]
+            self.assertEqual(turns[-1], {'speaker': 'listener', 'text': MUSIC_CUES[event], 'hidden': True})
+        for bad in [{'event': 'anything'}, {'event': 'music_ended', 'text': 'x'}, {'event': 3}]:
+            self.assertEqual(self.post('/api/voice/reply', bad, csrf).status_code, 400, bad)
+
     def test_finish_refuses_non_guide_modes(self):
         csrf = self.csrf()
         self.post('/api/voice/start', {'mode': 'casual'}, csrf)

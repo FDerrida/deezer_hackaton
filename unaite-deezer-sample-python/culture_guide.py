@@ -50,6 +50,13 @@ When the listener wants to stop, in any words or language ("bye", "that's enough
 another question and leave `play` empty. Otherwise `end` is false. Don't end just because they pause or say thanks \
 mid-conversation."""
 JOIN_CUE = '(The listener just opened the Culture Guide. Greet them.)'
+# Hidden cues the page sends after music, so the guide picks the conversation back up without dead air.
+MUSIC_CUES = {
+    'music_ended': '(The song you recommended has just finished playing. React in one short sentence, then '
+                   'continue the conversation with a question. Do not recommend another song in this turn.)',
+    'music_stopped': '(The listener stopped the song to keep talking. In one or two short sentences, continue '
+                     'the conversation with a question. Do not recommend another song in this turn.)',
+}
 
 LISTENER_PROMPT = """You are role-playing a Deezer user chatting with the app's Culture Guide about music. \
 You have just discovered "Here Comes The Sun" and are curious about the people behind it.
