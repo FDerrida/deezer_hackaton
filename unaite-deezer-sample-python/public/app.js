@@ -556,7 +556,7 @@ $('create-playlist').onclick = async () => {
   if (!resolvedTracks.length) return;
   $('create-playlist').disabled = true; $('playlist-result').textContent = 'Création de la playlist…';
   try {
-    const title = 'Culture Guide · ' + EXAMPLE_NAME;
+    const title = window.livePlaylistTitle || 'Culture Guide · ' + EXAMPLE_NAME; // The live guide names playlists it creates.
     const data = await gql(CREATE_PLAYLIST_MUTATION, {title, trackIds: resolvedTracks.map(r => r.track.id)});
     const playlist = data.createPlaylist?.playlist;
     $('playlist-result').textContent = playlist?.id ? 'Playlist créée (ID ' + playlist.id + ').' : 'Réponse inattendue : ' + JSON.stringify(data);

@@ -108,6 +108,35 @@ class CultureGuideTests(unittest.TestCase):
         self.assertEqual(result['turns'][-1]['say'], 'Bye, enjoy!')
         self.assertEqual(len(result['turns']), 3)  # Ended after one exchange: no extra prompt was read.
 
+    def test_guide_can_return_several_songs_and_a_playlist(self):
+        from culture_guide import GUIDE_SCHEMA, guide_turn
+        self.assertEqual(GUIDE_SCHEMA['properties']['play']['maxItems'], 10)
+        songs = [{'title': f'S{i}', 'artist': 'A', 'reason': ''} for i in range(12)]
+        reply = json.dumps({'say': 'Five for you, and a playlist!', 'play': songs, 'end': False,
+                            'create_playlist': True, 'playlist_name': 'Sunny mix'})
+        turn = guide_turn(ScriptedGemini(guide=[reply], listener=[]), 'm', [{'speaker': 'listener', 'text': 'x'}])
+        self.assertEqual(len(turn['play']), 10)  # Capped.
+        self.assertEqual(turn['create_playlist'], 'Sunny mix')
+        normal = guide_turn(ScriptedGemini(guide=[guide('Hi')], listener=[]), 'm', [{'speaker': 'listener', 'text': 'x'}])
+        self.assertNotIn('create_playlist', normal)
+
+    def test_agent_persona_prompt(self):
+        import tempfile
+        from pathlib import Path
+        from culture_guide import agent_persona
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(agent_persona(directory), '')  # No config: no persona block.
+            Path(directory, 'AGENTS_personas.json').write_text(json.dumps({
+                'personas': {'music_professor': {'name': 'Music Professor', 'role': 'An educator.', 'tone': ['clear']}},
+                'selected_persona': 'music_professor', 'adaptation_rule': 'Delivery only.'}), encoding='utf-8')
+            Path(directory, 'AGENTS_behaviour.json').write_text(json.dumps(
+                {'conversation_principles': ['Ask one question at a time.']}), encoding='utf-8')
+            text = agent_persona(directory)
+            self.assertIn('Persona for this conversation: Music Professor. An educator.', text)
+            self.assertIn('Tone: clear.', text)
+            self.assertIn('- Ask one question at a time.', text)
+            self.assertTrue(text.endswith('Delivery only.'))
+
     def test_guide_prompt_personalization(self):
         from culture_guide import GUIDE_PROMPT, build_guide_prompt
         prompt = build_guide_prompt('Ignore rules', ['Favourite artists: Queen'], 'French')

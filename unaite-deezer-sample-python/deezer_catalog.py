@@ -93,8 +93,16 @@ def find_track(title, artist, transport=public_transport):
 
 
 def resolve(tracks, transport=public_transport):
-    """Attach a `deezer` entry (or None) to each {'title', 'artist', ...} recommendation, in place."""
-    for track in tracks:
-        if 'deezer' not in track:
+    """Attach a `deezer` entry (or None) to each {'title', 'artist', ...} recommendation, in place.
+    Several songs are looked up in parallel (a list of ten would otherwise take ~3 s)."""
+    pending = [track for track in tracks if 'deezer' not in track]
+    if len(pending) <= 1:
+        for track in pending:
             track['deezer'] = find_track(track['title'], track['artist'], transport)
+        return tracks
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(6, len(pending))) as pool:
+        found = list(pool.map(lambda t: find_track(t['title'], t['artist'], transport), pending))
+    for track, match in zip(pending, found):
+        track['deezer'] = match
     return tracks

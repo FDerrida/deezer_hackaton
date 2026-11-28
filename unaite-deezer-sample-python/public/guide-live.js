@@ -20,6 +20,7 @@
       voice_failed: 'Gradium n’a pas répondu. Vérifiez GRADIUM_API_KEY et vos crédits.',
       voice_busy: 'Le Culture Guide répond encore à votre dernier message…',
       nothing_to_save: 'Rien à enregistrer : échangez au moins un message.',
+      nothing_to_resume: 'Aucune discussion précédente à continuer : appuyez sur « Parler au Culture Guide ».',
       save_failed: 'Enregistrement impossible pour le moment. Réessayez « Terminer ».',
       NotAllowedError: 'Accès au micro refusé : autorisez-le, ou écrivez vos messages.',
     },
@@ -66,6 +67,7 @@
   function setControls() {
     const ready = Boolean(session) && session.voiceAvailable;
     $('live-start').disabled = LIVE.active || !ready;
+    $('live-continue').disabled = LIVE.active || !ready;
     $('live-stop').disabled = !LIVE.active;
     $('live-text').disabled = $('live-send').disabled = !LIVE.active;
     $('live-language').disabled = LIVE.active;
@@ -86,21 +88,30 @@
         stopAudio();
         LIVE.skipMusic = null;
         $('live-skip').hidden = true;
-        if (engine && engine.mode === 'commands') engine.mode = previousMode; // Nobody said a command.
+        // Nobody said a command: go back to how the engine was listening (never back into barge-in).
+        if (engine && engine.mode === 'commands') engine.mode = previousMode === 'bargein' ? 'listening' : previousMode;
         resolve(reason);
       };
-      LIVE.skipMusic = () => finish('stopped');
+      LIVE.skipMusic = () => finish('skipped');
       $('live-skip').hidden = false;
       const onPause = () => finish('stopped');
       $('pause').addEventListener('click', onPause);
       cleanups.push(() => $('pause').removeEventListener('click', onPause));
-      if (engine && engine.running) engine.listenForCommands(() => finish('stopped'));
+      // "next"/"skip" moves on to the next song of a list; "stop"/"pause" ends the music and resumes talking.
+      if (engine && engine.running) engine.listenForCommands(text => finish(SKIP_WORDS.test(text) ? 'skipped' : 'stopped'));
       setup(finish, cleanup => cleanups.push(cleanup));
     });
   }
 
+  const SKIP_WORDS = /\b(skip|next|suivante?|suivant)\b/i;
+
+  // Music is turned down while the mic listens for "stop", so the listener's voice isn't drowned out.
+  const DUCK = 0.35;
+  const sliderVolume = () => Math.min(1, Math.max(0, Number($('volume').value) || 0.2));
+
   function playFullTrack(isCurrent) {
-    return musicSession(() => { if (player) player.pause(); }, (finish, onCleanup) => {
+    if (player) player.setVolume(sliderVolume() * DUCK);
+    return musicSession(() => { if (player) { player.pause(); player.setVolume(sliderVolume()); } }, (finish, onCleanup) => {
       let stalled = 0, last = -1, seenPlaying = false;
       const timer = setInterval(() => {
         const position = Number($('progress').value) || 0, duration = Number($('progress').max) || 0;
@@ -123,6 +134,7 @@
 
   function playPreview(url) {
     const audio = new Audio(url);
+    audio.volume = sliderVolume() * DUCK; // Previews follow the Lecteur's volume slider (they used to play at 100%).
     return musicSession(() => audio.pause(), finish => {
       audio.onended = () => finish('ended');
       audio.onerror = () => finish('ended');
@@ -191,12 +203,26 @@
 
   // ---- The conversation ----
 
+  // "Make me a playlist": create it in the listener's Deezer account from every song found in this
+  // conversation, with the home page's "Créer la playlist Deezer" action.
+  async function createPlaylist(name) {
+    if (!session.authenticated) { state('Connectez-vous à Deezer pour créer la playlist « ' + name + ' ».'); return; }
+    if (!resolvedTracks.length) { state('Aucun titre trouvé sur Deezer pour la playlist pour l’instant.'); return; }
+    window.livePlaylistTitle = name; // Read by app.js's create-playlist handler.
+    state('Création de la playlist « ' + name + ' » (' + resolvedTracks.length + ' titres)…');
+    try { await $('create-playlist').onclick(); } finally { window.livePlaylistTitle = null; }
+    state($('playlist-result').textContent || 'Playlist envoyée à Deezer.');
+  }
+
   async function turn(path, body) {
     if (LIVE.busy) return;
     cancelContinue();
     LIVE.busy = true;
+    LIVE.interrupted = false;
     let afterMusic = null;
-    LIVE.engine.mute(true);
+    // Interrupt any time: while the guide thinks or speaks, the listener's own words cut in.
+    const interrupt = () => { LIVE.interrupted = true; LIVE.engine.stopSpeaking(); state(LIVE.text.listening); };
+    LIVE.engine.bargeIn('', interrupt);
     clearPartial();
     state(LIVE.text.thinking);
     const speech = LIVE.engine.openSpeech(); // Connect the voice while the reply is being written.
@@ -206,17 +232,27 @@
       if (!LIVE.active) return;
       bubble('assistant', data.reply);
       const recommendations = (data.play || []).map(addRecommendation);
-      state(LIVE.text.speaking);
-      await LIVE.engine.speak(data.reply, speech);
-      // "Play the music at that moment": the song follows the guide's words; the mic stays muted.
-      if (data.end && LIVE.active) { await finish(); return; }
-      for (const pending of recommendations) {
-        const entry = await pending;
-        if (!LIVE.active) return;
-        state('♪ ' + entry.rec.track + ' — ' + entry.rec.artist + ' · dites « stop » ou « pause » pour reprendre la conversation.');
-        const how = await playRecommendation(entry);
-        if (how) afterMusic = how;
-        if (how === 'stopped') break;
+      if (!LIVE.interrupted) {
+        LIVE.engine.bargeIn(data.reply, interrupt); // Its own voice through the speakers isn't an interruption.
+        state(LIVE.text.speaking);
+        await LIVE.engine.speak(data.reply, speech);
+      }
+      if (data.end && LIVE.active && !LIVE.interrupted) { await finish(); return; }
+      if (data.playlist && LIVE.active) {
+        await Promise.all(recommendations); // Every song is matched on Deezer before creating it.
+        await createPlaylist(data.playlist);
+      } else {
+        // "Play the music at that moment": the songs follow the guide's words, one after another.
+        for (const pending of recommendations) {
+          const entry = await pending;
+          if (!LIVE.active || LIVE.interrupted) break;
+          LIVE.music = '♪ ' + entry.rec.track + ' — ' + entry.rec.artist;
+          state(LIVE.music + ' · dites « stop » pour reprendre, « suivant » pour passer.');
+          const how = await playRecommendation(entry);
+          LIVE.music = null;
+          if (how) afterMusic = how === 'skipped' ? 'stopped' : how;
+          if (how === 'stopped') break;
+        }
       }
     } catch (error) {
       if (LIVE.active) liveFail(error);
@@ -224,29 +260,38 @@
       LIVE.engine.discard(speech);
       LIVE.busy = false;
       if (LIVE.active) {
-        LIVE.engine.mute(false);
+        if (LIVE.engine.mode !== 'listening') LIVE.engine.mute(false); // Keep words of an interruption.
         state(LIVE.text.listening);
         const typed = LIVE.pendingText;
         LIVE.pendingText = null;
         if (typed) setTimeout(() => turn('/api/voice/reply', {text: typed}), 0);
-        else if (afterMusic) continueAfterMusic(afterMusic);
+        else if (afterMusic && !LIVE.interrupted) continueAfterMusic(afterMusic);
       }
     }
   }
 
-  async function start() {
+  // Start a new conversation, or (resume = true) continue the previous one where it left off.
+  async function start(resume = false) {
     $('message').textContent = '';
-    $('chat').replaceChildren();
-    resolvedTracks = []; recCards = [];
-    $('create-playlist').disabled = true;
-    $('playlist-result').textContent = '';
+    if (!resume) {
+      $('chat').replaceChildren();
+      resolvedTracks = []; recCards = [];
+      $('create-playlist').disabled = true;
+      $('playlist-result').textContent = '';
+    }
     LIVE.active = true;
     setControls();
     state('Connexion du micro…');
     LIVE.engine = new VoiceEngine({
       post: rawPost,
       onPartial: text => { cancelContinue(); showPartial(text); }, // They're talking: no automatic follow-up.
-      onUtterance: text => { cancelContinue(); clearPartial(); bubble('user', text); turn('/api/voice/reply', {text}); },
+      // During a song, show what the mic hears, so it's clear whether "stop" gets through.
+      onHeard: text => { if (LIVE.music) state(LIVE.music + ' · entendu : « ' + text.slice(-60) + ' »'); },
+      onUtterance: text => {
+        cancelContinue(); clearPartial(); bubble('user', text);
+        if (LIVE.busy) LIVE.pendingText = text; // Said while the guide was busy: answered right after.
+        else turn('/api/voice/reply', {text});
+      },
       onError: () => { if (LIVE.active) { $('message').textContent = 'Reconnaissance vocale déconnectée : la conversation est enregistrée.'; finish(); } },
     });
     try {
@@ -254,7 +299,7 @@
       const language = $('live-language').value;
       await Promise.all([
         LIVE.engine.start(language).catch(error => { liveFail(error); }), // No mic? Typing still works.
-        turn('/api/voice/start', {mode: 'guide', language}),
+        turn('/api/voice/start', {mode: 'guide', language, ...(resume ? {resume: true} : {})}),
       ]);
     } catch (error) {
       liveFail(error);
@@ -290,7 +335,8 @@
     }
   }
 
-  $('live-start').addEventListener('click', start);
+  $('live-start').addEventListener('click', () => start(false));
+  $('live-continue').addEventListener('click', () => start(true));
   $('live-stop').addEventListener('click', finish);
   $('live-skip').addEventListener('click', () => { if (LIVE.skipMusic) LIVE.skipMusic(); });
   $('live-form').addEventListener('submit', event => {

@@ -242,14 +242,14 @@ class VoiceRouteTests(unittest.TestCase):
         self.assertEqual(self.post('/api/voice/reply', {'text': 'hi'}, csrf).get_json()['error'], 'voice_not_started')
         start = self.post('/api/voice/start', {'mode': 'interview', 'notes': 'I play guitar', 'language': 'fr',
                                                'voiceId': 'Voice_1'}, csrf)
-        self.assertEqual(start.get_json(), {'reply': 'reply 1', 'play': [], 'end': False})
+        self.assertEqual(start.get_json(), {'reply': 'reply 1', 'play': [], 'end': False, 'playlist': None})
         system, history = self.voice.replies[0]
         self.assertIn('I play guitar', system)
         self.assertIn('Converse in French.', system)
         self.assertEqual(history[0][0], 'user')
         self.assertIn('not logged in', self.voice.tool_result)
         self.assertEqual(self.pipe_calls, [])  # No Deezer session, so nothing reached Pipe.
-        self.assertEqual(self.post('/api/voice/reply', {'text': 'Tell me more'}, csrf).get_json(), {'reply': 'reply 2', 'play': [], 'end': False})
+        self.assertEqual(self.post('/api/voice/reply', {'text': 'Tell me more'}, csrf).get_json(), {'reply': 'reply 2', 'play': [], 'end': False, 'playlist': None})
         _, history = self.voice.replies[1]
         self.assertEqual([turn[0] for turn in history], ['user', 'model', 'user'])
         self.assertEqual(history[-1], ('user', 'Tell me more'))
@@ -261,7 +261,7 @@ class VoiceRouteTests(unittest.TestCase):
     def test_culture_guide_conversation_saves_playlist_json(self):
         csrf = self.csrf()
         start = self.post('/api/voice/start', {'mode': 'guide', 'notes': 'I love the Beatles'}, csrf)
-        self.assertEqual(start.get_json(), {'reply': 'guide 1', 'play': [], 'end': False})
+        self.assertEqual(start.get_json(), {'reply': 'guide 1', 'play': [], 'end': False, 'playlist': None})
         system, turns = self.voice.guide_calls[0]
         self.assertIn('Culture Guide', system)
         self.assertIn('I love the Beatles', system)
@@ -327,9 +327,9 @@ class VoiceRouteTests(unittest.TestCase):
     def test_reply_passes_guide_end_signal(self):
         csrf = self.csrf()
         self.post('/api/voice/start', {'mode': 'guide'}, csrf)
-        self.voice.guide_reply = lambda system, turns: {'speaker': 'guide', 'say': 'Bye!', 'play': [], 'end': True}
+        self.voice.guide_reply = lambda system, turns: {'speaker': 'guide', 'say': 'Bye!', 'play': [], 'end': True, 'playlist': None}
         self.assertEqual(self.post('/api/voice/reply', {'text': 'end the call'}, csrf).get_json(),
-                         {'reply': 'Bye!', 'play': [], 'end': True})
+                         {'reply': 'Bye!', 'play': [], 'end': True, 'playlist': None})
         self.assertEqual(self.post('/api/voice/finish', None, csrf).status_code, 200)  # The page then saves.
 
     def test_music_events_continue_the_conversation_with_hidden_cues(self):
@@ -343,6 +343,83 @@ class VoiceRouteTests(unittest.TestCase):
             self.assertEqual(turns[-1], {'speaker': 'listener', 'text': MUSIC_CUES[event], 'hidden': True})
         for bad in [{'event': 'anything'}, {'event': 'music_ended', 'text': 'x'}, {'event': 3}]:
             self.assertEqual(self.post('/api/voice/reply', bad, csrf).status_code, 400, bad)
+
+    def write_agent(self, selected='music_dj'):
+        agent = Path(self.directory.name) / 'deezer_music_agent'
+        agent.mkdir(exist_ok=True)
+        (agent / 'AGENTS_personas.json').write_text(json.dumps({'personas': {
+            'culture_guide_interviewer': {'name': 'Culture Guide', 'role': 'An interviewer.', 'mission': 'Discover.'},
+            'music_dj': {'name': 'DJ', 'role': 'An energetic selector.', 'mission': 'Build momentum.',
+                         'tone': ['playful'], 'style': 'Keep turns short.', 'ideal_for': 'Playlists'}},
+            'selected_persona': selected}), encoding='utf-8')
+        (agent / 'AGENTS_config.json').write_text(json.dumps({'default_persona': selected}), encoding='utf-8')
+        return agent
+
+    def test_persona_routes_and_guide_uses_selected_persona(self):
+        agent = self.write_agent('music_dj')
+        csrf = self.csrf()
+        listed = self.client.get('/api/persona', base_url=ORIGIN).get_json()
+        self.assertEqual(listed['selected'], 'music_dj')
+        self.assertEqual(set(listed['personas']), {'culture_guide_interviewer', 'music_dj'})
+        self.assertEqual(self.post('/api/persona', {'persona': 'nope'}, csrf).status_code, 400)
+        self.assertEqual(self.post('/api/persona', {'persona': 'culture_guide_interviewer'}, csrf).get_json(),
+                         {'selected': 'culture_guide_interviewer'})
+        self.assertEqual(json.loads((agent / 'AGENTS_personas.json').read_text())['selected_persona'],
+                         'culture_guide_interviewer')
+        self.assertEqual(json.loads((agent / 'AGENTS_config.json').read_text())['default_persona'],
+                         'culture_guide_interviewer')
+        self.post('/api/persona', {'persona': 'music_dj'}, csrf)
+        self.post('/api/voice/start', {'mode': 'guide'}, csrf)
+        system, _ = self.voice.guide_calls[-1]
+        self.assertIn('Persona for this conversation: DJ.', system)
+        self.assertIn('Keep turns short.', system)
+
+    def test_summary_route_saves_request(self):
+        (Path(self.directory.name) / 'examples' / 'example_1').mkdir(parents=True)
+        csrf = self.csrf()
+        big = {'conversation': {'messages': [{'content': 'x' * 1000}] * 100}, 'playlist': []}  # > 64 KiB
+        self.assertEqual(self.post('/api/summary', {'example': 'example_1', 'request': big}, csrf).get_json(),
+                         {'saved': True})
+        saved = json.loads((Path(self.directory.name) / 'make_summary' / 'summary_request.json').read_text())
+        self.assertEqual(saved['example'], 'example_1')
+        self.assertEqual(self.post('/api/summary', {'example': '../x', 'request': {}}, csrf).status_code, 400)
+
+    def test_continue_resumes_previous_conversation(self):
+        csrf = self.csrf()
+        self.assertEqual(self.post('/api/voice/start', {'mode': 'guide', 'resume': True}, csrf).get_json(),
+                         {'error': 'nothing_to_resume'})
+        self.post('/api/voice/start', {'mode': 'guide'}, csrf)
+        self.post('/api/voice/reply', {'text': 'Tell me about George'}, csrf)
+        self.post('/api/voice/finish', None, csrf)
+        self.post('/api/voice/start', {'mode': 'guide', 'resume': True}, csrf)
+        from culture_guide import RESUME_CUE
+        _, turns = self.voice.guide_calls[-1]
+        texts = [t.get('text') for t in turns if t['speaker'] == 'listener']
+        self.assertIn('Tell me about George', texts)  # The earlier conversation is still there.
+        self.assertEqual(turns[-1], {'speaker': 'listener', 'text': RESUME_CUE, 'hidden': True})
+        self.assertEqual(self.post('/api/voice/start', {'mode': 'casual', 'resume': True}, csrf).status_code, 400)
+
+    def test_continue_after_restart_uses_last_saved_discussion(self):
+        discussions = Path(self.directory.name) / 'discussions'
+        discussions.mkdir()
+        (discussions / '20261128-100000-live.json').write_text(json.dumps({'turns': [
+            {'speaker': 'guide', 'say': 'Hi!', 'play': [], 'text': 'Hi!'},
+            {'speaker': 'listener', 'text': 'Bruno Mars please'}]}), encoding='utf-8')
+        self.post('/api/voice/start', {'mode': 'guide', 'resume': True})
+        _, turns = self.voice.guide_calls[-1]
+        self.assertEqual(turns[:2], [{'speaker': 'guide', 'say': 'Hi!', 'play': []},
+                                     {'speaker': 'listener', 'text': 'Bruno Mars please'}])
+
+    def test_reply_passes_playlist_request(self):
+        csrf = self.csrf()
+        self.post('/api/voice/start', {'mode': 'guide'}, csrf)
+        songs = [{'title': f'Song {i}', 'artist': 'The Beatles', 'reason': ''} for i in range(5)]
+        self.voice.guide_reply = lambda system, turns: {'speaker': 'guide', 'say': 'Here you go!', 'play': songs,
+                                                        'create_playlist': 'Beatles Sunrise'}
+        body = self.post('/api/voice/reply', {'text': 'make me a playlist of five songs'}, csrf).get_json()
+        self.assertEqual(body['playlist'], 'Beatles Sunrise')
+        self.assertEqual(len(body['play']), 5)
+        self.assertEqual(len(self.catalog_queries), 5)  # Every song looked up on Deezer.
 
     def test_finish_refuses_non_guide_modes(self):
         csrf = self.csrf()

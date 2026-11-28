@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from media import fetch_media, valid_media
 from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
-from culture_guide import JOIN_CUE, MUSIC_CUES, build_guide_prompt, context_profile, save_export, to_home_format
+from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build_guide_prompt, context_profile, save_export, to_home_format
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
@@ -123,6 +123,7 @@ class Session:
     talk_voice: str = ''
     talk_mode: str = ''
     talk_messages: list = field(default_factory=list)
+    talk_history: list = field(default_factory=list)  # The last finished guide conversation, for Continuer.
     talk_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -159,6 +160,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     sdk = root / 'node_modules/@deezer/sdk-player/build/umd/index.js'
     # Example data (pre-written discussion, chosen musical context) lives next to app.py.
     examples_dir = root / 'examples'
+    agent_dir = root / 'deezer_music_agent'  # Persona/behaviour/recommendation config (AGENTS_*.json).
     if voice is None:
         voice = VoiceBackend(settings.get('GRADIUM_API_KEY', '').strip(),
                              settings.get('GRADIUM_VOICE_ID', '').strip(),
@@ -243,6 +245,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if request.method == 'POST':
             if request.headers.get('Origin') != ORIGIN or g.session is None:
                 return error('forbidden', 403)
+            if request.path == '/api/summary':
+                request.max_content_length = 512 * 1024  # Carries a whole conversation; other routes keep 64 KiB.
             request.get_data()  # Enforce the size cap even for bodyless endpoints.
             csrf = request.headers.get('X-CSRF-Token', '')
             if not csrf and request.mimetype == 'application/x-www-form-urlencoded':
@@ -315,6 +319,60 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if not path.is_file():
             return error('not_found', 404)
         return send_file(path)
+
+    def read_agent_json(name):
+        try:
+            data = json.loads((agent_dir / name).read_text(encoding='utf-8'))
+            return data if isinstance(data, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    @app.get('/api/persona')
+    def get_persona():
+        personas = read_agent_json('AGENTS_personas.json')
+        if personas is None:
+            return error('not_found', 404)
+        listed = personas.get('personas') if isinstance(personas.get('personas'), dict) else {}
+        public = {key: {k: p.get(k) for k in ('name', 'role', 'mission', 'tone', 'style', 'ideal_for')}
+                  for key, p in listed.items() if isinstance(p, dict)}
+        return jsonify(selected=personas.get('selected_persona') or '', personas=public)
+
+    @app.post('/api/persona')
+    def set_persona():
+        """Persist the chosen persona into the agent's JSON files (the live Culture Guide reads it)."""
+        body = request.get_json(silent=True)
+        personas = read_agent_json('AGENTS_personas.json')
+        if personas is None:
+            return error('not_found', 404)
+        key = body.get('persona') if isinstance(body, dict) and set(body) == {'persona'} else None
+        if not isinstance(key, str) or key not in (personas.get('personas') or {}):
+            return error('invalid_request', 400)
+        personas['selected_persona'] = key
+        (agent_dir / 'AGENTS_personas.json').write_text(json.dumps(personas, indent=2, ensure_ascii=False) + '\n',
+                                                        encoding='utf-8')
+        config = read_agent_json('AGENTS_config.json')
+        if config is not None:
+            config['default_persona'] = key
+            (agent_dir / 'AGENTS_config.json').write_text(json.dumps(config, indent=2, ensure_ascii=False) + '\n',
+                                                          encoding='utf-8')
+        return jsonify(selected=key)
+
+    @app.post('/api/summary')
+    def save_summary():
+        """Store the sharable-summary request (conversation, playlist, context) for the summary LLM step."""
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or set(body) != {'example', 'request'}
+                or not isinstance(body['example'], str) or not re.fullmatch(r'[a-z0-9_-]+', body['example'])
+                or not isinstance(body['request'], dict)):
+            return error('invalid_request', 400)
+        if not (examples_dir / body['example']).is_dir():
+            return error('not_found', 404)
+        directory = root / 'make_summary'
+        directory.mkdir(exist_ok=True)
+        (directory / 'summary_request.json').write_text(
+            json.dumps({'example': body['example'], **body['request']}, indent=2, ensure_ascii=False) + '\n',
+            encoding='utf-8')
+        return jsonify(saved=True)
 
     @app.post('/api/context')
     def save_context():
@@ -528,14 +586,16 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                     resolve_tracks(turn['play'], catalog)  # Make the recommendation a playable Deezer track.
                     pending.append(turn)
                     reply, play, end = turn['say'], turn['play'], turn.get('end', False)
+                    playlist = turn.get('create_playlist')
                 else:
                     reply, play, end = voice.reply(session.talk_system, pending, text, search_tool(session)), [], False
+                    playlist = None
             except VoiceError:
                 return error('llm_failed', 502)
             if not active(session):
                 return error('forbidden', 403)
             session.talk_messages = pending
-            return jsonify(reply=reply, play=play, end=end)
+            return jsonify(reply=reply, play=play, end=end, playlist=playlist)
         finally:
             session.talk_lock.release()
 
@@ -559,6 +619,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                         json.dumps(to_home_format(result), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
             except (VoiceError, OSError):
                 return error('save_failed', 502)
+            session.talk_history = list(turns)  # Kept so the listener can continue it later.
             session.talk_system, session.talk_messages = '', []  # The conversation is over.
             return jsonify(file='discussions/' + path.name, playlist=result['playlist'])
         finally:
@@ -568,28 +629,55 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     def voice_start():
         if not voice.available:
             return error('voice_not_configured', 400)
-        body = voice_body('mode', 'notes', 'voiceId', 'language')
+        body = voice_body('mode', 'notes', 'voiceId', 'language', 'resume')
         if body is None:
             return error('invalid_request', 400)
         mode, notes = body.get('mode', 'casual'), body.get('notes', '')
         voice_id, language = body.get('voiceId', ''), body.get('language', 'en')
+        resume = body.get('resume', False)
         if (mode not in ('guide', 'interview', 'casual') or not isinstance(notes, str) or len(notes) > MAX_NOTES
                 or not isinstance(voice_id, str) or (voice_id and not VOICE_ID.fullmatch(voice_id))
-                or language not in LANGUAGES):
+                or language not in LANGUAGES or not isinstance(resume, bool) or (resume and mode != 'guide')):
             return error('invalid_request', 400)
         session = g.session
+        previous = []
+        if resume:
+            previous = list(session.talk_history) or last_saved_turns()
+            if not previous:
+                return error('nothing_to_resume', 409)
         if mode == 'guide':
             profile = deezer_profile(session) + context_profile(examples_dir / LIVE_EXAMPLE / 'liked_songs.json')
-            system = build_guide_prompt(notes.strip(), profile, LANGUAGES[language])
-            cue = JOIN_CUE
+            system = build_guide_prompt(notes.strip(), profile, LANGUAGES[language], agent_persona(agent_dir))
+            cue = RESUME_CUE if resume else JOIN_CUE
         else:
             system = build_system_prompt(mode, notes.strip(), deezer_profile(session))
             system += f'\n\nConverse in {LANGUAGES[language]}.'
             cue = '(The listener just joined. Start the conversation.)'
         with session.talk_lock:
-            session.talk_system, session.talk_voice, session.talk_messages = system, voice_id, []
+            session.talk_system, session.talk_voice, session.talk_messages = system, voice_id, previous
             session.talk_mode = mode
         return converse(session, cue, hidden=True)
+
+    def last_saved_turns(limit=40):
+        """Turns of the most recent saved live discussion (used to continue after a server restart)."""
+        for path in sorted((root / 'discussions').glob('*-live.json'), reverse=True):
+            try:
+                data = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            turns = []
+            for turn in data.get('turns') or []:
+                if not isinstance(turn, dict):
+                    continue
+                if turn.get('speaker') == 'guide' and isinstance(turn.get('say'), str):
+                    turns.append({'speaker': 'guide', 'say': turn['say'],
+                                  'play': [t for t in turn.get('play') or [] if isinstance(t, dict)
+                                           and isinstance(t.get('title'), str) and isinstance(t.get('artist'), str)]})
+                elif turn.get('speaker') == 'listener' and isinstance(turn.get('text'), str):
+                    turns.append({'speaker': 'listener', 'text': turn['text']})
+            if turns:
+                return turns[-limit:]
+        return []
 
     @app.post('/api/voice/reply')
     def voice_reply():

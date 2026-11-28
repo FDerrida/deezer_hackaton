@@ -37,11 +37,20 @@ next (for example the band's history, a member's solo career, the album, the mus
 - Follow what the listener asks for. Don't change topic unless they do.
 
 Recommendations:
-- When it fits the moment, recommend exactly one real, existing recording that connects to what you just \
-talked about, and say briefly why it's worth hearing now. Do this on roughly every other turn, not every turn.
+- When it fits the moment, recommend one real, existing recording that connects to what you just talked \
+about, and say briefly why it's worth hearing now. Do this on roughly every other turn, not every turn.
+- When the listener asks for several songs ("give me five songs", "a few more like that"), put exactly that \
+many in `play` (at most 10), in a good listening order, and introduce them together in one or two sentences \
+instead of describing each one.
 - Only recommend songs you are confident exist, with the correct title and main artist. Prefer songs the \
 listener hasn't mentioned. Never recommend the same song twice.
-- Put the recommendation in `play`; mention it naturally in `say` too. Leave `play` empty otherwise.
+- Put recommendations in `play`; mention them naturally in `say` too. Leave `play` empty otherwise.
+
+Playlists:
+- When the listener asks you to make, create or save a playlist, set `create_playlist` to true and give it a \
+short, evocative `playlist_name`. If they asked for new songs for it ("a playlist of eight 90s R&B songs"), put \
+those songs in `play`; otherwise leave `play` empty and the playlist is built from the songs already recommended \
+in this conversation. In `say`, confirm in one sentence that you're creating it. Otherwise `create_playlist` is false.
 
 If the listener has only just joined, greet them in one sentence and ask what they've been listening to or \
 which artist they're curious about.
@@ -50,6 +59,8 @@ When the listener wants to stop, in any words or language ("bye", "that's enough
 another question and leave `play` empty. Otherwise `end` is false. Don't end just because they pause or say thanks \
 mid-conversation."""
 JOIN_CUE = '(The listener just opened the Culture Guide. Greet them.)'
+RESUME_CUE = ('(The listener is back to continue this conversation. Welcome them back in one short sentence, '
+              'recall where you left off, and ask how they want to continue.)')
 # Hidden cues the page sends after music, so the guide picks the conversation back up without dead air.
 MUSIC_CUES = {
     'music_ended': '(The song you recommended has just finished playing. React in one short sentence, then '
@@ -74,8 +85,8 @@ GUIDE_SCHEMA = {
     'properties': {
         'say': {'type': 'string', 'description': 'What the guide says to the listener.'},
         'play': {
-            'type': 'array', 'maxItems': 1,
-            'description': 'Zero or one recording to play right after this turn.',
+            'type': 'array', 'maxItems': 10,
+            'description': 'Recordings to play right after this turn: usually zero or one; more only when asked.',
             'items': {
                 'type': 'object',
                 'properties': {
@@ -87,9 +98,12 @@ GUIDE_SCHEMA = {
             },
         },
         'end': {'type': 'boolean', 'description': 'True when the listener wants to end the conversation.'},
+        'create_playlist': {'type': 'boolean', 'description': 'True when the listener asks for a playlist.'},
+        'playlist_name': {'type': 'string', 'description': 'Name for the playlist when create_playlist is true.'},
     },
-    'required': ['say', 'play', 'end'],
+    'required': ['say', 'play', 'end', 'create_playlist'],
 }
+MAX_PLAYS = 10
 
 PLAYLIST_SCHEMA = {
     'type': 'object',
@@ -136,9 +150,42 @@ def clean_track(item):
     return track if track['title'] and track['artist'] else None
 
 
-def build_guide_prompt(notes='', profile=None, language=''):
+def agent_persona(agent_dir):
+    """Prompt text from the home page's agent config (deezer_music_agent/AGENTS_*.json): the selected
+    persona plus its behaviour and recommendation principles. Empty when the files are missing."""
+    def load(name):
+        try:
+            data = json.loads((Path(agent_dir) / name).read_text(encoding='utf-8'))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    personas = load('AGENTS_personas.json')
+    listed = personas.get('personas') if isinstance(personas.get('personas'), dict) else {}
+    key = personas.get('selected_persona') or 'culture_guide_interviewer'
+    persona = listed.get(key) or listed.get('culture_guide_interviewer')
+    if not isinstance(persona, dict):
+        return ''
+    lines = [f'Persona for this conversation: {persona.get("name", key)}. {persona.get("role", "")}'.strip()]
+    for label, field in (('Mission', 'mission'), ('Style', 'style')):
+        if persona.get(field):
+            lines.append(f'{label}: {persona[field]}')
+    if isinstance(persona.get('tone'), list) and persona['tone']:
+        lines.append('Tone: ' + ', '.join(map(str, persona['tone'])) + '.')
+    behaviour, recommendation = load('AGENTS_behaviour.json'), load('AGENTS_recommendation.json')
+    principles = [p for p in behaviour.get('conversation_principles') or [] if isinstance(p, str)][:6]
+    logic = [p for p in recommendation.get('recommendation_logic') or [] if isinstance(p, str)][:5]
+    if principles:
+        lines.append('Conversation principles:\n' + '\n'.join(f'- {p}' for p in principles))
+    if logic:
+        lines.append('Recommendation logic:\n' + '\n'.join(f'- {p}' for p in logic))
+    lines.append(personas.get('adaptation_rule') or 'The persona changes delivery, not the rules below.')
+    return '\n'.join(lines)
+
+
+def build_guide_prompt(notes='', profile=None, language='', persona=''):
     """The guide persona, personalized for a live conversation."""
-    parts = [GUIDE_PROMPT]
+    parts = [persona, GUIDE_PROMPT] if persona else [GUIDE_PROMPT]
     if profile:
         parts.append('What the listener\'s Deezer account shows about them (use it naturally, never recite it):\n'
                      + '\n'.join(f'- {line}' for line in profile))
@@ -164,8 +211,14 @@ def guide_turn(client, model, turns, system=GUIDE_PROMPT, rate_limit_wait=RATE_L
     if not say:
         raise VoiceError()
     end = data.get('end') is True
-    plays = [] if end else [t for t in map(clean_track, data.get('play') or []) if t][:1]
-    return {'speaker': 'guide', 'say': say, 'play': plays, **({'end': True} if end else {})}
+    plays = [] if end else [t for t in map(clean_track, data.get('play') or []) if t][:MAX_PLAYS]
+    turn = {'speaker': 'guide', 'say': say, 'play': plays}
+    if end:
+        turn['end'] = True
+    if data.get('create_playlist') is True and not end:
+        name = str(data.get('playlist_name') or '').strip()[:80]
+        turn['create_playlist'] = name or 'Culture Guide picks'
+    return turn
 
 
 def listener_turn(client, model, turns, last=False):

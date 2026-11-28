@@ -23,10 +23,11 @@
   }
 
   class VoiceEngine {
-    constructor({post, onPartial = () => {}, onUtterance = () => {}, onError = () => {}}) {
-      Object.assign(this, {post, onPartial, onUtterance, onError});
+    constructor({post, onPartial = () => {}, onUtterance = () => {}, onError = () => {}, onHeard = () => {}}) {
+      Object.assign(this, {post, onPartial, onUtterance, onError, onHeard});
       this.running = false;
-      // 'muted' (the guide is speaking), 'listening' (normal turns) or 'commands' (music playing).
+      // 'muted', 'listening' (normal turns), 'bargein' (the guide is speaking: real speech interrupts it)
+      // or 'commands' (music playing: only stop/pause/skip count).
       this.mode = 'muted';
       this.onCommand = null;
       this.words = []; this.highSteps = 0; this.flushing = false; this.flushId = 0;
@@ -88,15 +89,30 @@
     handleStt(message) {
       if (message.type === 'text' && typeof message.text === 'string') {
         if (this.mode === 'commands') {
-          // React on the word itself, without waiting for the end of the sentence.
-          if (MUSIC_COMMANDS.test(message.text) && this.onCommand) {
+          // React on the word itself, without waiting for the end of the sentence. A few recent pieces are
+          // checked together, so "stop" + "the music" split over two messages still counts.
+          this.recent = [...(this.recent || []), message.text].slice(-4);
+          const heard = this.recent.join(' ');
+          this.onHeard(heard);
+          console.debug('[voice] heard during music:', message.text);
+          if (MUSIC_COMMANDS.test(heard) && this.onCommand) {
             const command = this.onCommand;
             this.onCommand = null;
             this.mode = 'listening';
+            this.recent = [];
             this.clearWords();
-            command(message.text);
+            command(heard);
           }
           return;
+        }
+        if (this.mode === 'bargein') {
+          // The guide is talking (or thinking). Real speech from the listener interrupts it; words that
+          // are just the guide's own voice coming back through the speakers are ignored.
+          if (this.isEcho(message.text)) return;
+          this.mode = 'listening';
+          const interrupt = this.onBargeIn;
+          this.onBargeIn = null;
+          if (interrupt) interrupt();
         }
         if (this.mode !== 'listening') return;
         this.words.push(message.text);
@@ -123,12 +139,38 @@
     mute(on) {
       this.mode = on ? 'muted' : 'listening';
       this.onCommand = null;
+      this.onBargeIn = null;
       if (on) this.clearWords();
+    }
+
+    // While the guide thinks or speaks `text`: keep listening, and call `onBargeIn()` as soon as the
+    // listener really starts talking (their words then continue as a normal turn).
+    bargeIn(text, onBargeIn) {
+      this.clearWords();
+      this.flushing = false;
+      this.onCommand = null;
+      this.echoWords = new Set(VoiceEngine.words(text));
+      this.onBargeIn = onBargeIn;
+      this.mode = 'bargein';
+    }
+
+    static words(text) {
+      return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .split(/[^a-z0-9']+/).filter(word => word.length > 1);
+    }
+
+    // Recognised words that mostly belong to what the guide is saying are its own voice (echo).
+    isEcho(text) {
+      const words = VoiceEngine.words(text);
+      if (!words.length) return true; // Noise or a filler sound: not an interruption.
+      const known = words.filter(word => this.echoWords && this.echoWords.has(word)).length;
+      return known / words.length >= 0.6;
     }
 
     // While music plays: listen only for stop/pause/skip, then call `onCommand(text)` once.
     listenForCommands(onCommand) {
       this.clearWords();
+      this.recent = [];
       this.flushing = false;
       this.onCommand = onCommand;
       this.mode = 'commands';
