@@ -253,7 +253,7 @@ class VoiceRouteTests(unittest.TestCase):
         speech = self.post('/api/voice/speak', {'text': 'reply 2'}, csrf)
         self.assertEqual((speech.status_code, speech.mimetype, speech.data), (200, 'audio/wav', b'RIFFfake'))
         self.assertEqual(self.voice.spoken, [('reply 2', 'Voice_1')])
-        self.assertEqual(self.post('/api/voice/token', None, csrf).get_json(), {'token': 'single-use'})
+        self.assertEqual(self.post('/api/voice/token', None, csrf).get_json(), {'token': 'single-use', 'voiceId': 'Voice_1'})
 
     def test_culture_guide_conversation_saves_playlist_json(self):
         csrf = self.csrf()

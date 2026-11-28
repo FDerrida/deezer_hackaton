@@ -3,6 +3,7 @@
 // assistant thinks or speaks, so it never hears itself.
 const $ = id => document.getElementById(id);
 const STT_URL = 'wss://api.gradium.ai/api/speech/asr';
+const TTS_URL = 'wss://api.gradium.ai/api/speech/tts';
 const END_PROB = 0.5;  // Inactivity probability at the longest VAD horizon that counts as "done".
 const END_STEPS = 3;   // Consecutive 80 ms steps above END_PROB before ending the turn.
 const MESSAGES = {
@@ -202,7 +203,88 @@ function base64(bytes) {
   return btoa(binary);
 }
 
-async function speak(text, current) {
+// Streaming speech: open Gradium's TTS socket early (while the reply is still being written), then
+// play its 80 ms PCM chunks as they arrive. First sound comes ~0.2 s after the text, instead of
+// waiting 7-10 s for a whole WAV file. Falls back to the WAV endpoint if streaming fails.
+async function openSpeechStream() {
+  const {token, voiceId} = await (await post('/api/voice/token')).json();
+  const url = new URL(TTS_URL);
+  url.searchParams.set('token', token);
+  const ws = new WebSocket(url);
+  const stream = {ws, sampleRate: 48000, early: []};
+  await new Promise((resolve, reject) => {
+    ws.onopen = () => {
+      ws.send(JSON.stringify({type: 'setup', model_name: 'default', output_format: 'pcm',
+                              ...(voiceId ? {voice_id: voiceId} : {})}));
+      resolve();
+    };
+    ws.onerror = () => reject(new Error('tts_connection_failed'));
+  });
+  ws.onmessage = event => stream.early.push(event); // Hold messages (e.g. `ready`) until playback starts.
+  return stream;
+}
+
+function playSpeechStream(stream, text, current) {
+  const ctx = current.ctx;
+  const sources = new Set();
+  let next = 0, finished = false, done;
+  const over = new Promise(resolve => { done = resolve; });
+  const finish = ok => { if (!finished) { finished = true; done(ok); } };
+  const handle = event => {
+    let message;
+    try { message = JSON.parse(event.data); } catch { return; }
+    if (message.type === 'ready' && message.sample_rate) stream.sampleRate = message.sample_rate;
+    else if (message.type === 'audio' && message.audio) {
+      const bytes = Uint8Array.from(atob(message.audio), c => c.charCodeAt(0));
+      const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1); // 16-bit little-endian mono.
+      const buffer = ctx.createBuffer(1, pcm.length, stream.sampleRate);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      next = Math.max(next, ctx.currentTime + 0.05); // Queue chunks back to back, gap-free.
+      source.start(next);
+      next += buffer.duration;
+      sources.add(source);
+      source.onended = () => { sources.delete(source); if (stream.complete && !sources.size) finish(true); };
+    } else if (message.type === 'end_of_stream' || message.type === 'error') {
+      endOfAudio();
+    }
+  };
+  // No audio at all means streaming failed (the caller falls back); otherwise let queued audio finish.
+  const endOfAudio = () => {
+    if (stream.complete) return;
+    stream.complete = true;
+    if (next === 0) finish(false);
+    else if (!sources.size) finish(true);
+  };
+  current.stopSpeech = () => {
+    for (const source of sources) { try { source.stop(); } catch { /* already stopped */ } }
+    sources.clear();
+    try { stream.ws.close(); } catch { /* closed */ }
+    finish(true);
+  };
+  stream.used = true;
+  stream.ws.onmessage = handle;
+  stream.ws.onclose = endOfAudio;
+  stream.early.splice(0).forEach(handle);
+  stream.ws.send(JSON.stringify({type: 'text', text}));
+  stream.ws.send(JSON.stringify({type: 'end_of_stream'}));
+  return over;
+}
+
+async function speak(text, current, streamReady) {
+  const stream = streamReady ? await streamReady.catch(() => null) : null;
+  if (stream && stream.ws.readyState === WebSocket.OPEN && current.ctx) {
+    if (await playSpeechStream(stream, text, current)) return;
+    if (conv !== current) return;
+    // Streaming broke before any audio: fall through to the WAV endpoint.
+  }
+  await speakWav(text, current);
+}
+
+async function speakWav(text, current) {
   const response = await post('/api/voice/speak', {text});
   const url = URL.createObjectURL(await response.blob());
   try {
@@ -224,15 +306,18 @@ async function assistantTurn(path, body) {
   current.muted = true;
   clearPartial();
   setState('Thinking…');
+  // Connect the voice stream now, in parallel with the reply being written.
+  const streamReady = openSpeechStream();
+  streamReady.catch(() => { /* speak() falls back to the WAV endpoint */ });
   try {
     const {reply, play, end} = await (await post(path, body)).json();
-    if (conv !== current) return;
+    if (conv !== current) { streamReady.then(s => s.ws.close(), () => {}); return; }
     // The Culture Guide decides itself (`end`); other modes end on a clear "stop" phrase from the listener.
     current.ending = end === true || (current.mode !== 'guide' && body && wantsToEnd(body.text));
     addLine('bot', reply);
     const buttons = (play || []).map(track => [track, addPlay(track)]);
     setState('Speaking…');
-    await speak(reply, current);
+    await speak(reply, current, streamReady);
     // "Play the music at that moment": the preview follows the guide's words; the mic stays muted.
     for (const [track, button] of buttons) {
       if (conv !== current || !button) continue;
@@ -248,6 +333,8 @@ async function assistantTurn(path, body) {
   } catch (error) {
     if (conv === current) fail(error);
   } finally {
+    // A socket opened for a reply that never got spoken would otherwise linger.
+    streamReady.then(s => { if (!s.used) s.ws.close(); }, () => {});
     if (conv === current) {
       current.words = [];
       current.highSteps = 0;
@@ -362,6 +449,7 @@ function stop() {
   if (current.stream) current.stream.getTracks().forEach(track => track.stop());
   if (current.ctx) current.ctx.close();
   if (current.audio) current.audio.pause();
+  if (current.stopSpeech) current.stopSpeech();
   stopPreview();
   if (current.partial) current.partial.remove();
   setControls(false);

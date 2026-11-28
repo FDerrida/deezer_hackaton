@@ -603,7 +603,9 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if not voice.available:
             return error('voice_not_configured', 400)
         try:
-            return jsonify(token=voice.stt_token())
+            # The same short-lived token opens either Gradium socket: STT (mic) or streaming TTS (voice).
+            return jsonify(token=voice.stt_token(),
+                           voiceId=g.session.talk_voice or getattr(voice, 'voice_id', ''))
         except VoiceError:
             return error('voice_failed', 502)
 
