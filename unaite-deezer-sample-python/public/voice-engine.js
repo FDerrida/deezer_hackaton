@@ -10,8 +10,12 @@
 (() => {
   const STT_URL = 'wss://api.gradium.ai/api/speech/asr';
   const TTS_URL = 'wss://api.gradium.ai/api/speech/tts';
-  const END_PROB = 0.5;  // Inactivity probability (longest VAD horizon) that counts as "done talking".
-  const END_STEPS = 3;   // Consecutive 80 ms steps above END_PROB before the turn ends.
+  // Turn-taking: let the listener pause to think without being cut off.
+  const END_PROB = 0.7;  // Inactivity probability (longest VAD horizon) that counts as "done talking".
+  const END_STEPS = 6;   // Consecutive 80 ms steps above END_PROB (~0.5 s) before the words are flushed.
+  const HOLD_MS = 900;   // Then wait this long more; if the listener speaks again, it's the same turn.
+  const HOLD_UNFINISHED_MS = 2200; // Longer when the sentence trails off ("and...", "because...", "um").
+  const UNFINISHED = /\b(and|but|or|so|because|like|then|with|the|a|an|to|of|um+|uh+|er+|hmm+|et|mais|ou|donc|parce|que|avec|le|la|les|un|une|de|euh+|y|pero|porque|con|el|und|aber|weil)[\s,.…-]*$/i;
   const STT_DELAY_FRAMES = 10; // 0.8 s of look-ahead (default ~1.3 s): words and commands arrive sooner.
   // While music plays, only these count (so lyrics aren't taken as the listener's words).
   const MUSIC_COMMANDS = /\b(stop|pause|skip|next|enough|arr[eê]te[rz]?|stoppe|suivante?|suffit|basta|halt)\b/i;
@@ -115,10 +119,11 @@
           if (interrupt) interrupt();
         }
         if (this.mode !== 'listening') return;
+        if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; } // Still talking: same turn.
         this.words.push(message.text);
         this.onPartial(this.transcript());
       } else if ((message.type === 'step' || message.type === 'vad') && Array.isArray(message.vad) && message.vad.length) {
-        if (this.mode !== 'listening' || this.flushing || !this.words.length) return;
+        if (this.mode !== 'listening' || this.flushing || this.holdTimer || !this.words.length) return;
         const inactivity = message.vad[message.vad.length - 1].inactivity_prob;
         this.highSteps = inactivity > END_PROB ? this.highSteps + 1 : 0;
         if (this.highSteps >= END_STEPS) {
@@ -127,14 +132,25 @@
         }
       } else if (message.type === 'flushed' && this.flushing && message.flush_id === this.flushId) {
         this.flushing = false;
+        this.highSteps = 0;
         const text = this.transcript();
-        this.clearWords();
-        if (text) this.onUtterance(text);
+        if (!text || this.mode !== 'listening') return;
+        // Don't answer yet: give the listener a moment to carry on. New words cancel the timer.
+        const wait = UNFINISHED.test(text) ? HOLD_UNFINISHED_MS : HOLD_MS;
+        this.holdTimer = setTimeout(() => {
+          this.holdTimer = null;
+          const said = this.transcript();
+          this.clearWords();
+          if (said && this.mode === 'listening') this.onUtterance(said);
+        }, wait);
       }
     }
 
     transcript() { return this.words.join(' ').replace(/\s+/g, ' ').trim(); }
-    clearWords() { this.words = []; this.highSteps = 0; }
+    clearWords() {
+      this.words = []; this.highSteps = 0;
+      if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; }
+    }
 
     mute(on) {
       this.mode = on ? 'muted' : 'listening';
@@ -278,6 +294,7 @@
 
     stop() {
       this.running = false;
+      this.clearWords();
       this.stopSpeaking();
       try {
         if (this.stt && this.stt.readyState === WebSocket.OPEN) this.stt.send(JSON.stringify({type: 'end_of_stream'}));
