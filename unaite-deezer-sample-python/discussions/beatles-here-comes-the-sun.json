@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "created_at": "2026-11-28T15:32:39+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "opening": "Hey Culture guide, I have just discovered \"Here Comes The Sun\" and I would like to know more about the artists.",
+  "turns": [
+    {
+      "index": 0,
+      "speaker": "listener",
+      "text": "Hey Culture guide, I have just discovered \"Here Comes The Sun\" and I would like to know more about the artists."
+    },
+    {
+      "index": 1,
+      "speaker": "guide",
+      "say": "That song was written by George Harrison during a particularly stressful day at the Apple Corps office, sitting in Eric Clapton's garden with an acoustic guitar. It really captures that feeling of relief after a long, cold winter. Would you like to dive deeper into George's songwriting evolution, or perhaps hear about the Abbey Road sessions where it was recorded?",
+      "play": [],
+      "text": "That song was written by George Harrison during a particularly stressful day at the Apple Corps office, sitting in Eric Clapton's garden with an acoustic guitar. It really captures that feeling of relief after a long, cold winter. Would you like to dive deeper into George's songwriting evolution, or perhaps hear about the Abbey Road sessions where it was recorded?"
+    },
+    {
+      "index": 2,
+      "speaker": "listener",
+      "text": "Oh, wow, sitting in Eric Clapton's garden sounds like the ultimate way to write a classic! Let's hear more about those Abbey Road sessions."
+    },
+    {
+      "index": 3,
+      "speaker": "guide",
+      "say": "Interestingly, John Lennon wasn't even at the studio for that session as he was recovering from a car crash, so it's mostly George, Paul, and Ringo weaving that magic. If you want a taste of how prolific George was right then, you should listen to 'Something'—it's another masterclass in melody from the same album. Would you like to explore how George stepped out of Lennon and McCartney's shadow, or look into the famous zebra crossing album cover?",
+      "play": [
+        {
+          "title": "Something",
+          "artist": "The Beatles",
+          "reason": "Another brilliant George Harrison composition from the same album that showcases his growing mastery.",
+          "deezer": {
+            "id": 116348454,
+            "title": "Something (Remastered 2009)",
+            "artist": "The Beatles",
+            "album": "Abbey Road (Remastered 2009)",
+            "duration": 181,
+            "link": "https://www.deezer.com/track/116348454",
+            "preview": "https://cdnt-preview.dzcdn.net/api/1/1/8/f/d/0/8fdd63845967dc8758b23b224842824f.mp3?hdnea=exp=1795881584~acl=/api/1/1/8/f/d/0/8fdd63845967dc8758b23b224842824f.mp3*~data=user_id=0,application_id=42~hmac=a1d41feaac37067fa642a4a5b109e3c1db53b659c7cc0324d0955a930d379ab1",
+            "cover": "https://cdn-images.dzcdn.net/images/cover/aa94ab293730bb7845d2aa8c672b2c29/250x250-000000-80-0-0.jpg"
+          }
+        }
+      ],
+      "text": "Interestingly, John Lennon wasn't even at the studio for that session as he was recovering from a car crash, so it's mostly George, Paul, and Ringo weaving that magic. If you want a taste of how prolific George was right then, you should listen to 'Something'—it's another masterclass in melody from the same album. Would you like to explore how George stepped out of Lennon and McCartney's shadow, or look into the famous zebra crossing album cover? [play the music at that moment: Something — The Beatles]"
+    },
+    {
+      "index": 4,
+      "speaker": "listener",
+      "text": "That guitar melody on \"Something\" is just gorgeous! I'd love to know more about how he finally started stepping out of Lennon and McCartney's shadow with songs like that."
+    },
+    {
+      "index": 5,
+      "speaker": "guide",
+      "say": "For years, George was only given two or three tracks per album, so he had to fight hard for his songs while the Lennon-McCartney machine dominated. By the time of Abbey Road, his writing had matured so profoundly that even Frank Sinatra famously called 'Something' the greatest love song ever written. Would you like to explore his massive post-Beatles solo masterpiece, All Things Must Pass, or look into his later days with the Traveling Wilburys?",
+      "play": [],
+      "text": "For years, George was only given two or three tracks per album, so he had to fight hard for his songs while the Lennon-McCartney machine dominated. By the time of Abbey Road, his writing had matured so profoundly that even Frank Sinatra famously called 'Something' the greatest love song ever written. Would you like to explore his massive post-Beatles solo masterpiece, All Things Must Pass, or look into his later days with the Traveling Wilburys?"
+    },
+    {
+      "index": 6,
+      "speaker": "listener",
+      "text": "I had no idea Sinatra said that about it! Let's talk about that massive post-Beatles solo album, *All Things Must Pass*."
+    },
+    {
+      "index": 7,
+      "speaker": "guide",
+      "say": "When the Beatles broke up, George had a massive backlog of songs that John and Paul had passed on, which is why All Things Must Pass exploded into a triumphant triple album. You should listen to 'My Sweet Lord' to hear that soaring, spiritual breakthrough he achieved once he was finally free to record on his own terms. Would you like to hear about the lavish Wall of Sound production by Phil Spector, or dive into his star-studded Concert for Bangladesh?",
+      "play": [
+        {
+          "title": "My Sweet Lord",
+          "artist": "George Harrison",
+          "reason": "A soaring spiritual breakthrough he achieved once finally free to record on his own terms.",
+          "deezer": {
+            "id": 84791527,
+            "title": "My Sweet Lord (Remastered 2014)",
+            "artist": "George Harrison",
+            "album": "All Things Must Pass (Remastered 2014)",
+            "duration": 289,
+            "link": "https://www.deezer.com/track/84791527",
+            "preview": "https://cdnt-preview.dzcdn.net/api/1/1/7/2/1/0/72198db0054fe75e0d974e184cdf4dda.mp3?hdnea=exp=1795881585~acl=/api/1/1/7/2/1/0/72198db0054fe75e0d974e184cdf4dda.mp3*~data=user_id=0,application_id=42~hmac=4acf6dcbe91346d6e38cb29cfbd29329c84513f1205266933c73f8a95cbb7a79",
+            "cover": "https://cdn-images.dzcdn.net/images/cover/3ea1097e2b15aa767969b69fb73ad9b0/250x250-000000-80-0-0.jpg"
+          }
+        }
+      ],
+      "text": "When the Beatles broke up, George had a massive backlog of songs that John and Paul had passed on, which is why All Things Must Pass exploded into a triumphant triple album. You should listen to 'My Sweet Lord' to hear that soaring, spiritual breakthrough he achieved once he was finally free to record on his own terms. Would you like to hear about the lavish Wall of Sound production by Phil Spector, or dive into his star-studded Concert for Bangladesh? [play the music at that moment: My Sweet Lord — George Harrison]"
+    },
+    {
+      "index": 8,
+      "speaker": "listener",
+      "text": "Those slide guitars and the soaring choir on \"My Sweet Lord\" give me literal chills! Let's talk about how Phil Spector created that huge Wall of Sound for the album."
+    },
+    {
+      "index": 9,
+      "speaker": "guide",
+      "say": "Spector took his famous Wall of Sound technique—stacking multiple guitars, pianos, and a massive choir—and applied it to George's spiritual rock, giving the whole album an almost cathedral-like echo. Would you like to explore how guest musicians like Eric Clapton and Bobby Whitlock shaped those sessions, or look into the famous copyright trial that later surrounded the song?",
+      "play": [],
+      "text": "Spector took his famous Wall of Sound technique—stacking multiple guitars, pianos, and a massive choir—and applied it to George's spiritual rock, giving the whole album an almost cathedral-like echo. Would you like to explore how guest musicians like Eric Clapton and Bobby Whitlock shaped those sessions, or look into the famous copyright trial that later surrounded the song?"
+    },
+    {
+      "index": 10,
+      "speaker": "listener",
+      "text": "It's crazy to think Eric Clapton and all these other rock legends were just hanging out jamming on these tracks! Let's hear more about how those guys shaped the sound of the album."
+    },
+    {
+      "index": 11,
+      "speaker": "guide",
+      "say": "Clapton brought in members of his newly formed band Derek and the Dominos, including keyboardist Bobby Whitlock and drummer Jim Gordon, creating a tight-knit brotherhood in the studio. Their loose, soulful jam sessions actually helped turn George's demos into massive, driving rock epics. Would you like to hear about the famous concert George organized for Bangladesh, or explore his later adventures with the Traveling Wilburys?",
+      "play": [],
+      "text": "Clapton brought in members of his newly formed band Derek and the Dominos, including keyboardist Bobby Whitlock and drummer Jim Gordon, creating a tight-knit brotherhood in the studio. Their loose, soulful jam sessions actually helped turn George's demos into massive, driving rock epics. Would you like to hear about the famous concert George organized for Bangladesh, or explore his later adventures with the Traveling Wilburys?"
+    },
+    {
+      "index": 12,
+      "speaker": "listener",
+      "text": "Thanks so much for all the awesome music history today—I've got a ton of great stuff to go listen to now! See ya!"
+    },
+    {
+      "index": 13,
+      "speaker": "guide",
+      "say": "It has been an absolute pleasure exploring George's incredible musical journey with you! Enjoy diving into all that wonderful music, and feel free to reach out whenever you are ready for the next deep dive.",
+      "play": [],
+      "text": "It has been an absolute pleasure exploring George's incredible musical journey with you! Enjoy diving into all that wonderful music, and feel free to reach out whenever you are ready for the next deep dive."
+    }
+  ],
+  "playlist": {
+    "name": "The Quiet Beatle's Masterpieces",
+    "description": "A collection of essential tracks celebrating George Harrison's brilliant songwriting journey, from Abbey Road to his solo breakthrough.",
+    "tracks": [
+      {
+        "position": 1,
+        "title": "Something",
+        "artist": "The Beatles",
+        "reason": "Another brilliant George Harrison composition from the same album that showcases his growing mastery.",
+        "turn": 3,
+        "deezer": {
+          "id": 116348454,
+          "title": "Something (Remastered 2009)",
+          "artist": "The Beatles",
+          "album": "Abbey Road (Remastered 2009)",
+          "duration": 181,
+          "link": "https://www.deezer.com/track/116348454",
+          "preview": "https://cdnt-preview.dzcdn.net/api/1/1/8/f/d/0/8fdd63845967dc8758b23b224842824f.mp3?hdnea=exp=1795881584~acl=/api/1/1/8/f/d/0/8fdd63845967dc8758b23b224842824f.mp3*~data=user_id=0,application_id=42~hmac=a1d41feaac37067fa642a4a5b109e3c1db53b659c7cc0324d0955a930d379ab1",
+          "cover": "https://cdn-images.dzcdn.net/images/cover/aa94ab293730bb7845d2aa8c672b2c29/250x250-000000-80-0-0.jpg"
+        }
+      },
+      {
+        "position": 2,
+        "title": "My Sweet Lord",
+        "artist": "George Harrison",
+        "reason": "A soaring spiritual breakthrough he achieved once finally free to record on his own terms.",
+        "turn": 7,
+        "deezer": {
+          "id": 84791527,
+          "title": "My Sweet Lord (Remastered 2014)",
+          "artist": "George Harrison",
+          "album": "All Things Must Pass (Remastered 2014)",
+          "duration": 289,
+          "link": "https://www.deezer.com/track/84791527",
+          "preview": "https://cdnt-preview.dzcdn.net/api/1/1/7/2/1/0/72198db0054fe75e0d974e184cdf4dda.mp3?hdnea=exp=1795881585~acl=/api/1/1/7/2/1/0/72198db0054fe75e0d974e184cdf4dda.mp3*~data=user_id=0,application_id=42~hmac=4acf6dcbe91346d6e38cb29cfbd29329c84513f1205266933c73f8a95cbb7a79",
+          "cover": "https://cdn-images.dzcdn.net/images/cover/3ea1097e2b15aa767969b69fb73ad9b0/250x250-000000-80-0-0.jpg"
+        }
+      }
+    ],
+    "deezer_track_ids": [
+      116348454,
+      84791527
+    ]
+  }
+}

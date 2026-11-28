@@ -2,7 +2,7 @@
 
 A local starter kit for building on the Deezer API: OAuth login, GraphQL queries through Pipe, and an optional in-browser audio player. Everything runs on `localhost:3000` in a single process.
 
-> Note: a voice conversation page (`/talk`, Gradium speech + Claude) is included; you bring your own Gradium and Anthropic keys (see "Adding voice with Gradium" below). This kit gives you the Deezer data + playback foundation to plug them into.
+> Note: a voice conversation page (`/talk`, Gradium speech + Gemini) is included; you bring your own Gradium and Gemini keys (see "Adding voice with Gradium" below). This kit gives you the Deezer data + playback foundation to plug them into.
 
 ---
 
@@ -74,7 +74,6 @@ npm run sdk:install
 This installs `@deezer/sdk-player@8.8.6` and `@deezer/sdk-auth@3.0.2` locally; the server serves it at `/sdk-player.js`. Reload the page afterwards.
 
 ### 2.4 Verify
-
 ```sh
 python -m unittest discover -s tests -v   # Python tests, no network or credentials needed
 npm run test:playground                    # Playground tests (Node 22.18+)
@@ -160,25 +159,35 @@ The kit gives you: catalog search, artist/track/user data via GraphQL, real play
 
 ### 6.1 Voice conversation page (`/talk`)
 
-`http://localhost:3000/talk` is a voice conversation (interview or casual chat) with a Claude host that speaks through Gradium.
+`http://localhost:3000/talk` is a voice conversation (interview or casual chat) with a Gemini-powered host that speaks through Gradium.
 
 ```
 mic → AudioWorklet (24 kHz PCM) → Gradium STT WebSocket (short-lived token from /api/voice/token)
-    → semantic VAD says you stopped talking → flush → /api/voice/reply (Claude + your context)
+    → semantic VAD says you stopped talking → flush → /api/voice/reply (Gemini + your context)
     → /api/voice/speak (Gradium TTS, WAV) → speaker
 ```
 
-Setup: add `GRADIUM_API_KEY` and `ANTHROPIC_API_KEY` to `.env` (optional `GRADIUM_VOICE_ID`), run `pip install -r requirements.txt`, and restart. Personalization comes from the mode, the "About you" notes, the language, an optional voice ID and, when you're logged in to Deezer, your favourites. The host can also search the Deezer catalog mid-conversation.
+Setup: add `GRADIUM_API_KEY` and `GEMINI_API_KEY` (from Google AI Studio) to `.env` (optional `GRADIUM_VOICE_ID`, and `GEMINI_MODEL`, default `gemini-3.5-flash-lite`), run `pip install -r requirements.txt`, and restart. Personalization comes from the mode, the "About you" notes, the language, an optional voice ID and, when you're logged in to Deezer, your favourites. The host can also search the Deezer catalog mid-conversation.
 
 | File | Role |
 |---|---|
-| `voice.py` | Gradium token + TTS calls, persona prompt, Claude turn loop with a `search_deezer` tool |
+| `voice.py` | Gradium token + TTS calls, persona prompt, Gemini turn loop with a `search_deezer` tool |
 | `app.py` | `/api/voice/start`, `/reply`, `/token`, `/speak` (CSRF-protected; the API keys stay server-side) |
 | `public/talk.*`, `public/talk-worklet.js` | Page, STT socket, turn-taking, playback, mic resampling |
 
 Tuning: `END_PROB` / `END_STEPS` in `talk.js` control how quickly it decides you've finished talking. The favourites queries in `PROFILE_QUERIES` (`app.py`) are best-effort guesses at the Pipe schema; confirm them in the Playground. The mic is muted while the host speaks, so you can't interrupt it yet.
 
-### 6.2 Building your own
+### 6.2 Culture Guide → playlist JSON
+
+The Culture Guide is a music guide that shares cultural insight one step at a time, asks what you want to explore next, and recommends songs, each marked `[play the music at that moment: Title — Artist]`. When the conversation ends, the whole discussion and a playlist of the recommended songs are saved as JSON in `discussions/`.
+
+- **Live, by voice or text:** on `/talk`, pick "Culture guide", talk, then press **End & save**. The page shows the playlist and the saved file name (`discussions/<timestamp>-live.json`).
+- **Live, in the terminal:** `python culture_guide.py --interactive` (type `bye` to finish).
+- **Simulated:** `python culture_guide.py` generates a discussion where Gemini also plays the listener, starting from "I have just discovered Here Comes The Sun…". Options: `--turns`, `--opening`, `--model`, `--out`.
+
+Each turn in the JSON has a `speaker`, and each guide turn has `say`, `play` and `text` (the text includes the marker). `playlist.tracks` lists unique songs in play order, with the `turn` where each was played, ready for Deezer search and playlist creation.
+
+### 6.3 Building your own
 
 A pragmatic layout:
 

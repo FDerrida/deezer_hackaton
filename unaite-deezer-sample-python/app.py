@@ -15,7 +15,10 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from media import fetch_media, valid_media
+from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
+from culture_guide import JOIN_CUE, build_guide_prompt, save_export
+from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -27,6 +30,7 @@ COOKIE = 'unaite_sample'
 SESSION_TTL = 12 * 3600
 MAX_RESPONSE = 1024 * 1024
 MAX_SESSIONS = 1000
+log = logging.getLogger('app')
 MAX_NOTES = 1500
 MAX_UTTERANCE = 2000
 MAX_TALK_MESSAGES = 120
@@ -64,12 +68,25 @@ def upstream_transport(url, payload, headers):
     req = Request(url, data=json.dumps(payload).encode(), method='POST',
                   headers={'Content-Type': 'application/json', 'Accept': 'application/json', **headers})
     try:
-        with build_opener(NoRedirect()).open(req, timeout=20) as response:
+        with build_opener(NoRedirect(), https_handler()).open(req, timeout=20) as response:
             return response.status, response.read(MAX_RESPONSE + 1)
     except HTTPError as exc:
+        # Log only the status and Deezer's error name/description; never codes or tokens.
+        detail = ''
+        try:
+            body = json.loads(exc.read(4096) or b'{}')
+            err = body.get('error') if isinstance(body, dict) else None
+            if isinstance(err, dict):
+                detail = f"{err.get('type', '')} {err.get('message', '')}".strip()
+            elif isinstance(body, dict):
+                detail = f"{err or ''} {body.get('error_description', '')}".strip()
+        except Exception:
+            pass
+        log.warning('Deezer %s returned HTTP %s %s', 'token' if url == TOKEN_URL else 'Pipe', exc.code, detail[:200])
         exc.close()
         raise UpstreamError() from None
-    except Exception:
+    except Exception as exc:
+        log.warning('Deezer %s request failed: %s', 'token' if url == TOKEN_URL else 'Pipe', type(exc).__name__)
         raise UpstreamError() from None
 
 
@@ -103,6 +120,7 @@ class Session:
     lock: threading.RLock = field(default_factory=threading.RLock)
     talk_system: str = ''
     talk_voice: str = ''
+    talk_mode: str = ''
     talk_messages: list = field(default_factory=list)
     talk_lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -124,7 +142,7 @@ def collect_strings(value, out, limit=15):
 
 
 def create_app(config=None, *, transport=upstream_transport, media_transport=fetch_media, now=time.time, root=None,
-               voice=None):
+               voice=None, catalog=deezer_public):
     root = Path(root) if root is not None else Path(__file__).resolve().parent
     settings = os.environ if config is None else config
     client_id = settings.get('DEEZER_CLIENT_ID', '').strip()
@@ -140,7 +158,9 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     sdk = root / 'node_modules/@deezer/sdk-player/build/umd/index.js'
     if voice is None:
         voice = VoiceBackend(settings.get('GRADIUM_API_KEY', '').strip(),
-                             settings.get('GRADIUM_VOICE_ID', '').strip())
+                             settings.get('GRADIUM_VOICE_ID', '').strip(),
+                             gemini_key=settings.get('GEMINI_API_KEY', '').strip(),
+                             model=settings.get('GEMINI_MODEL', '').strip())
 
     def error(name, status):
         return jsonify(error=name), status
@@ -178,6 +198,9 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if (not isinstance(access, str) or not access or not isinstance(refresh, str) or not refresh
                 or isinstance(expiry, bool) or not isinstance(expiry, (int, float))
                 or not math.isfinite(expiry) or expiry <= 0):
+            # Name what's missing (never the values) so a failed login can be diagnosed.
+            log.warning('Deezer token response rejected: fields present=%s, access=%s, refresh=%s, expires_in=%r',
+                        sorted(data), bool(access), bool(refresh), type(expiry).__name__)
             raise UpstreamError()
         session.access, session.refresh = access, refresh
         session.token_expires = now() + expiry
@@ -247,7 +270,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             "default-src 'self'; script-src 'self'; style-src 'self'; "
             "connect-src 'self' https://*.deezer.com https://*.dzcdn.net wss://live.deezer.com "
             "wss://api.gradium.ai wss://*.api.gradium.ai; "
-            "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; "
+            "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; img-src 'self' https://*.dzcdn.net; "
             "worker-src 'self' blob:; form-action 'self' https://oauth.deezer.com https://account.deezer.com; "
             "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
         )
@@ -295,6 +318,10 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     @app.get('/talk.js')
     def talk_js():
         return send_file(root / 'public/talk.js', mimetype='text/javascript')
+
+    @app.get('/deezer-player.js')
+    def deezer_player_js():
+        return send_file(root / 'public/deezer-player.js', mimetype='text/javascript')
 
     @app.get('/talk-worklet.js')
     def talk_worklet():
@@ -440,8 +467,9 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             return None
         return body
 
-    def converse(session, text):
-        """One conversational turn under the session's talk lock; returns a Flask response."""
+    def converse(session, text, hidden=False):
+        """One conversational turn under the session's talk lock; returns a Flask response.
+        `hidden` marks a cue the listener didn't say (left out of the Culture Guide export)."""
         if not session.talk_lock.acquire(blocking=False):
             return error('voice_busy', 409)
         try:
@@ -449,15 +477,43 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                 return error('voice_not_started', 409)
             if len(session.talk_messages) >= MAX_TALK_MESSAGES:
                 return error('conversation_full', 409)
-            pending = list(session.talk_messages) + [{'role': 'user', 'content': text}]
+            pending = list(session.talk_messages)  # Committed only if the turn succeeds.
             try:
-                reply = voice.reply(session.talk_system, pending, search_tool(session))
+                if session.talk_mode == 'guide':
+                    pending.append({'speaker': 'listener', 'text': text, **({'hidden': True} if hidden else {})})
+                    turn = voice.guide_reply(session.talk_system, pending)
+                    resolve_tracks(turn['play'], catalog)  # Make the recommendation a playable Deezer track.
+                    pending.append(turn)
+                    reply, play = turn['say'], turn['play']
+                else:
+                    reply, play = voice.reply(session.talk_system, pending, text, search_tool(session)), []
             except VoiceError:
                 return error('llm_failed', 502)
             if not active(session):
                 return error('forbidden', 403)
             session.talk_messages = pending
-            return jsonify(reply=reply)
+            return jsonify(reply=reply, play=play)
+        finally:
+            session.talk_lock.release()
+
+    @app.post('/api/voice/finish')
+    def voice_finish():
+        """Save the Culture Guide conversation and its playlist to discussions/ and return them."""
+        session = g.session
+        if not session.talk_lock.acquire(blocking=False):
+            return error('voice_busy', 409)
+        try:
+            turns = session.talk_messages
+            if session.talk_mode != 'guide' or not any(
+                    t['speaker'] == 'listener' and not t.get('hidden') for t in turns):
+                return error('nothing_to_save', 409)
+            try:
+                result = voice.export(turns)
+                path = save_export(result, root / 'discussions', 'live')
+            except (VoiceError, OSError):
+                return error('save_failed', 502)
+            session.talk_system, session.talk_messages = '', []  # The conversation is over.
+            return jsonify(file='discussions/' + path.name, playlist=result['playlist'])
         finally:
             session.talk_lock.release()
 
@@ -470,16 +526,22 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             return error('invalid_request', 400)
         mode, notes = body.get('mode', 'casual'), body.get('notes', '')
         voice_id, language = body.get('voiceId', ''), body.get('language', 'en')
-        if (mode not in ('interview', 'casual') or not isinstance(notes, str) or len(notes) > MAX_NOTES
+        if (mode not in ('guide', 'interview', 'casual') or not isinstance(notes, str) or len(notes) > MAX_NOTES
                 or not isinstance(voice_id, str) or (voice_id and not VOICE_ID.fullmatch(voice_id))
                 or language not in LANGUAGES):
             return error('invalid_request', 400)
         session = g.session
-        system = build_system_prompt(mode, notes.strip(), deezer_profile(session))
-        system += f'\n\nConverse in {LANGUAGES[language]}.'
+        if mode == 'guide':
+            system = build_guide_prompt(notes.strip(), deezer_profile(session), LANGUAGES[language])
+            cue = JOIN_CUE
+        else:
+            system = build_system_prompt(mode, notes.strip(), deezer_profile(session))
+            system += f'\n\nConverse in {LANGUAGES[language]}.'
+            cue = '(The listener just joined. Start the conversation.)'
         with session.talk_lock:
             session.talk_system, session.talk_voice, session.talk_messages = system, voice_id, []
-        return converse(session, '(The listener just joined. Start the conversation.)')
+            session.talk_mode = mode
+        return converse(session, cue, hidden=True)
 
     @app.post('/api/voice/reply')
     def voice_reply():

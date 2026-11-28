@@ -3,6 +3,8 @@ import re
 from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+from tls import https_handler
+
 
 def valid_media(url, byte_range=''):
     if not isinstance(url, str) or len(url) > 8192 or not isinstance(byte_range, str):
@@ -34,7 +36,7 @@ def fetch_media(url, byte_range=''):
         raise ValueError('invalid_media')
     # No cookies, OAuth credentials or caller-provided headers go upstream.
     req = Request(url, headers={'Range': byte_range} if byte_range else {})
-    with build_opener(NoRedirect()).open(req, timeout=30) as r:
+    with build_opener(NoRedirect(), https_handler()).open(req, timeout=30) as r:
         media_type = r.headers.get('Content-Type', '').split(';')[0]
         if r.status not in (200, 206) or media_type not in ('audio/mpeg', 'audio/mp3', 'application/octet-stream'):
             raise ValueError('media_failed')

@@ -1,4 +1,4 @@
-// Voice conversation: mic -> Gradium STT (WebSocket, short-lived token) -> /api/voice/reply (Claude)
+// Voice conversation: mic -> Gradium STT (WebSocket, short-lived token) -> /api/voice/reply (Gemini)
 // -> /api/voice/speak (Gradium TTS) -> speaker. The mic is muted (silence is streamed) while the
 // assistant thinks or speaks, so it never hears itself.
 const $ = id => document.getElementById(id);
@@ -7,13 +7,15 @@ const END_PROB = 0.5;  // Inactivity probability at the longest VAD horizon that
 const END_STEPS = 3;   // Consecutive 80 ms steps above END_PROB before ending the turn.
 const MESSAGES = {
   voice_not_configured: 'Voice is not configured: set GRADIUM_API_KEY in .env and restart the server.',
-  llm_failed: 'The conversation model did not answer. Check your Anthropic credentials (ANTHROPIC_API_KEY).',
+  llm_failed: 'The conversation model did not answer. Check GEMINI_API_KEY (and GEMINI_MODEL if you set it).',
   voice_failed: 'Gradium did not answer. Check GRADIUM_API_KEY and your remaining credits.',
   voice_busy: 'Still answering your last message…',
   voice_not_started: 'Start a conversation first.',
   conversation_full: 'This conversation is getting long. End it and start a new one.',
   invalid_request: 'That input was not accepted.',
   forbidden: 'Your session expired. Reload the page.',
+  nothing_to_save: 'Nothing to save yet: say or type at least one message to the Culture Guide first.',
+  save_failed: 'Could not save the playlist (Gemini did not answer). Try End again in a moment.',
 };
 
 let session = null;
@@ -48,6 +50,129 @@ function addLine(who, text) {
   $('transcript').append(item);
   item.scrollIntoView({block: 'nearest'});
   return item;
+}
+
+// One shared player for 30-second Deezer previews. Full tracks need the Player SDK + Premium.
+const preview = {audio: new Audio(), button: null, done: null};
+
+// Full track when the Deezer Player SDK, a login and Premium are available; 30-second preview otherwise.
+async function playTrack(track, button) {
+  const found = track.deezer || {};
+  if (window.DeezerFull && DeezerFull.available() && found.id) {
+    stopPreview();
+    preview.button = button;
+    if (button) button.textContent = '■ Stop';
+    try {
+      const finished = await DeezerFull.play(found.id);
+      if (preview.button === button) { button.textContent = button.dataset.label || '▶ Play'; preview.button = null; }
+      return finished;
+    } catch {
+      if (preview.button === button) preview.button = null;
+      // Fall back to the preview below (e.g. not Premium, or the SDK failed to load).
+    }
+  }
+  return found.preview ? playPreview(found.preview, button) : false;
+}
+
+// Resolves the pending playPreview() promise with true if it finished on its own, false if stopped.
+function stopPreview(finished = false) {
+  if (window.DeezerFull && finished !== true) DeezerFull.stop();
+  preview.audio.pause();
+  if (preview.button) preview.button.textContent = preview.button.dataset.label || '▶ Preview';
+  preview.button = null;
+  if (preview.done) { const done = preview.done; preview.done = null; done(finished === true); }
+}
+
+function playPreview(url, button) {
+  stopPreview();
+  preview.button = button;
+  if (button) button.textContent = '■ Stop';
+  preview.audio.src = url;
+  return new Promise(resolve => {
+    preview.done = resolve;
+    preview.audio.onended = () => stopPreview(true);
+    preview.audio.onerror = () => stopPreview(true);
+    preview.audio.play().catch(() => stopPreview(true));
+  });
+}
+
+function trackControls(track) {
+  const box = document.createElement('span');
+  box.className = 'track-controls';
+  const found = track.deezer;
+  const full = window.DeezerFull && DeezerFull.available() && found && found.id;
+  if (found && (found.preview || full)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary small';
+    button.textContent = button.dataset.label = full ? '▶ Play' : '▶ Preview';
+    button.addEventListener('click', () => {
+      if (preview.button === button) stopPreview(); else playTrack(track, button);
+    });
+    box.append(button);
+  }
+  if (found && found.link) {
+    const link = Object.assign(document.createElement('a'), {href: found.link, target: '_blank', rel: 'noopener', textContent: 'Open in Deezer ↗'});
+    box.append(link);
+  }
+  if (!found) box.append(Object.assign(document.createElement('em'), {textContent: 'not found on Deezer'}));
+  return box;
+}
+
+function addPlay(track) {
+  const item = document.createElement('li');
+  item.className = 'play';
+  const label = document.createElement('span');
+  label.textContent = `▶ [play the music at that moment] ${track.title} — ${track.artist}`;
+  if (track.reason) item.title = track.reason;
+  item.append(label, trackControls(track));
+  $('transcript').append(item);
+  item.scrollIntoView({block: 'nearest'});
+  return item.querySelector('button');
+}
+
+function showPlaylist({file, playlist}) {
+  $('playlist-name').textContent = playlist.name;
+  $('playlist-description').textContent = playlist.description;
+  const queue = [];
+  $('playlist-tracks').replaceChildren(...playlist.tracks.map(track => {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = `${track.title} — ${track.artist}`;
+    const controls = trackControls(track);
+    item.append(title, document.createTextNode(track.reason ? ` · ${track.reason} ` : ' '), controls);
+    const button = controls.querySelector('button');
+    if (button) queue.push({track, button});
+    return item;
+  }));
+  if (!playlist.tracks.length) $('playlist-tracks').replaceChildren(Object.assign(document.createElement('li'), {textContent: 'No songs were recommended in this conversation.'}));
+  $('play-all').hidden = !queue.length;
+  $('play-all').textContent = window.DeezerFull && DeezerFull.available() ? '▶ Play the playlist' : '▶ Play all previews';
+  $('play-all').onclick = async () => {
+    for (const {track, button} of queue) {
+      if (!await playTrack(track, button)) break; // Stopped by the listener.
+    }
+  };
+  $('playlist-file').textContent = `Saved to ${file} · ${playlist.deezer_track_ids.length} of ${playlist.tracks.length} songs found on Deezer`;
+  $('result').hidden = false;
+  $('result').scrollIntoView({block: 'start', behavior: 'smooth'});
+}
+
+async function endConversation() {
+  const mode = conv && conv.mode;
+  stop();
+  if (mode !== 'guide') return;
+  $('start').disabled = true;
+  setState('Saving your playlist…');
+  try {
+    showPlaylist(await (await post('/api/voice/finish')).json());
+    setState('Conversation saved.');
+  } catch (error) {
+    fail(error);
+    setState('Conversation ended.');
+  } finally {
+    setControls(false);
+  }
 }
 
 function showPartial() {
@@ -96,11 +221,19 @@ async function assistantTurn(path, body) {
   clearPartial();
   setState('Thinking…');
   try {
-    const {reply} = await (await post(path, body)).json();
+    const {reply, play} = await (await post(path, body)).json();
     if (conv !== current) return;
     addLine('bot', reply);
+    const buttons = (play || []).map(track => [track, addPlay(track)]);
     setState('Speaking…');
     await speak(reply, current);
+    // "Play the music at that moment": the preview follows the guide's words; the mic stays muted.
+    for (const [track, button] of buttons) {
+      if (conv !== current || !button) continue;
+      const full = window.DeezerFull && DeezerFull.available();
+      setState(`Playing ${full ? '' : 'a preview of '}${track.title}… press Stop to talk sooner.`);
+      await playTrack(track, button);
+    }
   } catch (error) {
     if (conv === current) fail(error);
   } finally {
@@ -183,7 +316,7 @@ async function openStt(current) {
     };
     ws.onclose = () => {
       if (!current.ready) reject(new Error('stt_connection_failed'));
-      else if (conv === current) { $('message').textContent = 'Speech recognition disconnected.'; stop(); }
+      else if (conv === current) { $('message').textContent = 'Speech recognition disconnected.'; endConversation(); }
     };
   });
 }
@@ -191,7 +324,9 @@ async function openStt(current) {
 async function start() {
   $('message').textContent = '';
   $('transcript').replaceChildren();
-  const current = {muted: true, ready: false, words: [], highSteps: 0, flushing: false, flushId: 0};
+  $('result').hidden = true;
+  const current = {muted: true, ready: false, words: [], highSteps: 0, flushing: false, flushId: 0,
+                   mode: $('mode').value};
   conv = current;
   setControls(true);
   setState('Connecting microphone…');
@@ -216,13 +351,14 @@ function stop() {
   if (current.stream) current.stream.getTracks().forEach(track => track.stop());
   if (current.ctx) current.ctx.close();
   if (current.audio) current.audio.pause();
+  stopPreview();
   if (current.partial) current.partial.remove();
   setControls(false);
   setState('Conversation ended.');
 }
 
 $('start').addEventListener('click', start);
-$('stop').addEventListener('click', stop);
+$('stop').addEventListener('click', endConversation);
 $('type-form').addEventListener('submit', event => {
   event.preventDefault();
   const text = $('typed').value.trim();
@@ -239,6 +375,7 @@ $('type-form').addEventListener('submit', event => {
     const response = await fetch('/api/session', {credentials: 'same-origin'});
     session = await response.json();
     if (!response.ok) throw new Error(session.error || 'session_failed');
+    if (window.DeezerFull) DeezerFull.init(session);
     const deezer = session.authenticated ? 'Deezer connected: your favourites will be used.' : 'Not logged in to Deezer: the conversation still works, just less personalized.';
     $('voice-status').textContent = session.voiceAvailable ? `Ready. ${deezer}` : MESSAGES.voice_not_configured;
   } catch (error) {

@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deezer · Talk</title><link rel="stylesheet" href="/styles.css"><script src="/talk.js" defer></script></head><body><main>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deezer · Talk</title><link rel="stylesheet" href="/styles.css"><script src="/deezer-player.js" defer></script><script src="/talk.js" defer></script></head><body><main>
 <header><p class="eyebrow">UNAITE × DEEZER · VOICE</p><h1>Talk about<br>your music.</h1><p>An interview or a casual chat, by voice, shaped by who you are and what you listen to.</p></header>
 
 <section aria-labelledby="setup-title"><h2 id="setup-title">1. Set the scene</h2>
 <p id="voice-status" role="status">Loading…</p>
 <div class="talk-grid">
-<label for="mode">Conversation<select id="mode"><option value="interview">Interview me</option><option value="casual">Casual chat</option></select></label>
+<label for="mode">Conversation<select id="mode"><option value="guide">Culture guide (builds a playlist)</option><option value="interview">Interview me</option><option value="casual">Casual chat</option></select></label>
 <label for="language">Language<select id="language"><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
 <label for="voice-id">Gradium voice ID (optional)<input id="voice-id" maxlength="64" placeholder="default voice" autocomplete="off"></label>
 </div>
@@ -14,10 +14,11 @@
 </section>
 
 <section aria-labelledby="talk-title"><h2 id="talk-title">2. Talk</h2>
-<div class="actions"><button id="start" disabled>Start conversation</button><button id="stop" class="secondary" disabled>End</button></div>
+<div class="actions"><button id="start" disabled>Start conversation</button><button id="stop" class="secondary" disabled>End &amp; save</button></div>
 <p id="talk-state" class="talk-state" role="status">Not started.</p>
 <ol id="transcript" class="transcript" aria-live="polite"></ol>
 <form id="type-form" class="search"><input id="typed" maxlength="2000" placeholder="…or type a reply" autocomplete="off" disabled><button id="send" class="secondary" disabled>Send</button></form>
 </section>
+<section id="result" aria-labelledby="result-title" hidden><h2 id="result-title">3. Your playlist</h2><p id="playlist-name" class="talk-state"></p><p id="playlist-description"></p><div class="actions"><button id="play-all" type="button" hidden>▶ Play all previews</button></div><ol id="playlist-tracks" class="transcript"></ol><p id="playlist-file" class="hint"></p></section>
 <p id="message" role="alert"></p>
 </main></body></html>

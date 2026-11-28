@@ -1,32 +1,33 @@
-"""Offline tests for the voice conversation feature: no network, no real Gradium or Anthropic calls."""
+"""Offline tests for the voice conversation feature: no network, no real Gradium or Gemini calls."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from google.genai import types
+
 ORIGIN = 'http://localhost:3000'
 
 
-class Block(SimpleNamespace):
-    def to_dict(self):
-        return dict(vars(self))
+def model_response(*parts):
+    return SimpleNamespace(candidates=[SimpleNamespace(content=types.Content(role='model', parts=list(parts)))])
 
 
 def text_response(text):
-    return SimpleNamespace(stop_reason='end_turn', content=[Block(type='text', text=text)])
+    return model_response(types.Part(thought=True, text='private reasoning'), types.Part.from_text(text=text))
 
 
 class FakeLLM:
-    """Stands in for anthropic.Anthropic(): records calls, replays scripted responses."""
+    """Stands in for google.genai.Client(): records calls, replays scripted responses."""
 
     def __init__(self, responses):
         self.responses = list(responses)
         self.calls = []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+        self.models = SimpleNamespace(generate_content=self.generate_content)
 
-    def create(self, **kwargs):
-        self.calls.append({**kwargs, 'messages': [dict(m) for m in kwargs['messages']]})
+    def generate_content(self, **kwargs):
+        self.calls.append({**kwargs, 'contents': list(kwargs['contents'])})
         return self.responses.pop(0)
 
 
@@ -59,39 +60,85 @@ class VoiceBackendTests(unittest.TestCase):
             gradium_transport('GET', 'https://example.com/', {})
 
     def test_reply_runs_tool_loop_and_appends_every_turn(self):
-        from voice import MODEL, VoiceBackend
-        tool_use = SimpleNamespace(stop_reason='tool_use', content=[
-            Block(type='text', text='Let me check.'),
-            Block(type='tool_use', id='tu_1', name='search_deezer', input={'query': 'Burna Boy', 'kind': 'artists'}),
-        ])
-        llm = FakeLLM([tool_use, text_response('Burna Boy is on Deezer. What got you into him?')])
+        from voice import DEFAULT_MODEL, VoiceBackend
+        call = types.Part(function_call=types.FunctionCall(id='call_1', name='search_deezer',
+                                                           args={'query': 'Burna Boy', 'kind': 'artists'}),
+                          thought_signature=b'sig-1')
+        llm = FakeLLM([model_response(call), text_response('Burna Boy is on Deezer. What got you into him?')])
         searches = []
-        backend = VoiceBackend('key', llm=llm)
-        messages = [{'role': 'user', 'content': 'I love Burna Boy'}]
-        reply = backend.reply('system', messages, lambda q, k: searches.append((q, k)) or '{"artists":[]}')
-        self.assertEqual(reply, 'Burna Boy is on Deezer. What got you into him?')
+        history = []
+        reply = VoiceBackend('key', llm=llm).reply(
+            'system', history, 'I love Burna Boy', lambda q, k: searches.append((q, k)) or '{"artists":[]}')
+        self.assertEqual(reply, 'Burna Boy is on Deezer. What got you into him?')  # Thought parts are not spoken.
         self.assertEqual(searches, [('Burna Boy', 'artists')])
-        self.assertEqual([m['role'] for m in messages], ['user', 'assistant', 'user', 'assistant'])
-        self.assertEqual(messages[2]['content'][0]['tool_use_id'], 'tu_1')
+        self.assertEqual([c.role for c in history], ['user', 'model', 'tool', 'model'])
+        self.assertEqual(history[1].parts[0].thought_signature, b'sig-1')  # Model turns kept unchanged.
+        response = history[2].parts[0].function_response
+        self.assertEqual((response.id, response.name), ('call_1', 'search_deezer'))
+        self.assertEqual(response.response, {'result': '{"artists":[]}'})
         first = llm.calls[0]
-        self.assertEqual(first['model'], MODEL)
-        self.assertEqual(first['fallbacks'], 'default')
-        self.assertNotIn('thinking', first)  # Opus 5.5 rejects disabled thinking; effort controls depth.
+        self.assertEqual(first['model'], DEFAULT_MODEL)
+        self.assertEqual(first['config'].system_instruction, 'system')
+        self.assertTrue(first['config'].automatic_function_calling.disable)
+        self.assertEqual(len(llm.calls[1]['contents']), 3)  # Second call sees the tool result.
+
+    def test_model_can_be_overridden(self):
+        from voice import VoiceBackend
+        llm = FakeLLM([text_response('Hi')])
+        VoiceBackend('key', model='gemini-other', llm=llm).reply('s', [], 'hello', lambda q, k: '')
+        self.assertEqual(llm.calls[0]['model'], 'gemini-other')
 
     def test_reply_rejects_malformed_tool_input(self):
         from voice import VoiceBackend
-        bad = SimpleNamespace(stop_reason='tool_use', content=[
-            Block(type='tool_use', id='tu_x', name='search_deezer', input={'query': '', 'kind': 'albums'})])
-        llm = FakeLLM([bad, text_response('Okay.')])
-        messages = [{'role': 'user', 'content': 'hi'}]
-        VoiceBackend('key', llm=llm).reply('s', messages, lambda q, k: self.fail('tool must not run'))
-        self.assertTrue(messages[2]['content'][0]['is_error'])
+        bad = types.Part(function_call=types.FunctionCall(id='call_x', name='search_deezer',
+                                                          args={'query': '', 'kind': 'albums'}))
+        llm = FakeLLM([model_response(bad), text_response('Okay.')])
+        history = []
+        VoiceBackend('key', llm=llm).reply('s', history, 'hi', lambda q, k: self.fail('tool must not run'))
+        self.assertIn('error', history[2].parts[0].function_response.response)
 
-    def test_refusal_returns_spoken_fallback(self):
+    def test_blocked_response_returns_spoken_fallback(self):
         from voice import VoiceBackend
-        llm = FakeLLM([SimpleNamespace(stop_reason='refusal', content=[])])
-        reply = VoiceBackend('key', llm=llm).reply('s', [{'role': 'user', 'content': 'x'}], lambda q, k: '')
+        llm = FakeLLM([SimpleNamespace(candidates=[])])
+        reply = VoiceBackend('key', llm=llm).reply('s', [], 'x', lambda q, k: '')
         self.assertIn("can't", reply)
+
+    def test_api_failure_raises_voice_error(self):
+        from voice import VoiceBackend, VoiceError
+
+        def boom(**kwargs):
+            raise RuntimeError('network down')
+
+        llm = SimpleNamespace(models=SimpleNamespace(generate_content=boom))
+        with self.assertRaises(VoiceError):
+            VoiceBackend('key', llm=llm).reply('s', [], 'x', lambda q, k: '')
+
+    def test_generate_waits_on_rate_limit_only_when_allowed(self):
+        from google.genai import errors
+        from voice import VoiceError, generate
+        limited = {'error': {'code': 429, 'message': 'quota', 'status': 'RESOURCE_EXHAUSTED', 'details': [
+            {'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '12s'}]}}
+
+        def client(fail_times):
+            state = {'n': 0}
+
+            def generate_content(**kwargs):
+                state['n'] += 1
+                if state['n'] <= fail_times:
+                    raise errors.ClientError(429, limited)
+                return 'ok'
+            return SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)), state
+
+        sleeps = []
+        fake, state = client(1)
+        self.assertEqual(generate(fake, 'm', 'x', None, fallbacks=(), rate_limit_wait=60, sleep=sleeps.append), 'ok')
+        self.assertEqual(sleeps, [13.0])
+        fake, _ = client(1)
+        with self.assertRaises(VoiceError):  # Interactive default: no waiting.
+            generate(fake, 'm', 'x', None, fallbacks=(), sleep=sleeps.append)
+        fake, _ = client(1)
+        with self.assertRaises(VoiceError):  # Asked to wait longer than allowed.
+            generate(fake, 'm', 'x', None, fallbacks=(), rate_limit_wait=5, sleep=sleeps.append)
 
     def test_system_prompt_fences_notes_and_includes_profile(self):
         from voice import build_system_prompt
@@ -115,10 +162,23 @@ class FakeVoice:
         self.spoken.append((text, voice_id))
         return b'RIFFfake'
 
-    def reply(self, system, messages, run_tool):
-        self.replies.append((system, list(messages)))
+    def guide_reply(self, system, turns):
+        self.guide_calls = getattr(self, 'guide_calls', []) + [(system, [dict(t) for t in turns])]
+        play = [{'title': 'Something', 'artist': 'The Beatles', 'reason': 'George at his best.'}] \
+            if len(self.guide_calls) == 2 else []
+        return {'speaker': 'guide', 'say': f'guide {len(self.guide_calls)}', 'play': play}
+
+    def export(self, turns):
+        from culture_guide import build_playlist
+        visible = [t for t in turns if not t.get('hidden')]
+        return {'source': 'live', 'turns': visible,
+                'playlist': {'name': 'Test mix', 'description': 'd', 'tracks': build_playlist(visible)}}
+
+    def reply(self, system, history, text, run_tool):
+        history.append(('user', text))
+        self.replies.append((system, list(history)))
         self.tool_result = run_tool('Daft Punk', 'artists')
-        messages.append({'role': 'assistant', 'content': [{'type': 'text', 'text': f'reply {len(self.replies)}'}]})
+        history.append(('model', f'reply {len(self.replies)}'))
         return f'reply {len(self.replies)}'
 
 
@@ -129,11 +189,13 @@ class VoiceRouteTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         (root / 'public').mkdir()
-        for name in ['index.html', 'talk.html', 'talk.js', 'talk-worklet.js']:
+        for name in ['index.html', 'talk.html', 'talk.js', 'talk-worklet.js', 'deezer-player.js']:
             (root / 'public' / name).write_text('fixture')
         self.pipe_calls = []
         self.voice = FakeVoice()
-        self.app = create_app({'DEEZER_CLIENT_ID': 'client'}, transport=self.transport, root=root, voice=self.voice)
+        self.catalog_queries = []
+        self.app = create_app({'DEEZER_CLIENT_ID': 'client'}, transport=self.transport, root=root, voice=self.voice,
+                              catalog=self.catalog)
         self.client = self.app.test_client()
 
     def transport(self, url, payload, headers):
@@ -141,6 +203,13 @@ class VoiceRouteTests(unittest.TestCase):
         if 'oauth' in url:
             return 200, json.dumps({'access_token': 'acc', 'refresh_token': 'ref', 'expires_in': 3600}).encode()
         return 200, json.dumps({'data': {'search': {'results': {'artists': {'edges': [{'node': {'name': 'Daft Punk'}}]}}}}}).encode()
+
+    def catalog(self, query):
+        self.catalog_queries.append(query)
+        return {'data': [{'id': 116348454, 'title': 'Something (Remastered 2009)', 'readable': True,
+                          'artist': {'name': 'The Beatles'}, 'album': {'title': 'Abbey Road'},
+                          'link': 'https://www.deezer.com/track/116348454',
+                          'preview': 'https://cdnt-preview.dzcdn.net/api/1/1/a/b/c/0/x.mp3?hdnea=1'}]}
 
     def csrf(self):
         return self.client.get('/api/session', base_url=ORIGIN).get_json()['csrf']
@@ -150,7 +219,7 @@ class VoiceRouteTests(unittest.TestCase):
                                 headers={'Origin': ORIGIN, 'X-CSRF-Token': csrf or self.csrf()})
 
     def test_pages_and_csp_allow_gradium_websocket(self):
-        for path in ['/talk', '/talk.js', '/talk-worklet.js']:
+        for path in ['/talk', '/talk.js', '/talk-worklet.js', '/deezer-player.js']:
             response = self.client.get(path, base_url=ORIGIN)
             self.assertEqual(response.status_code, 200, path)
             response.close()
@@ -170,20 +239,54 @@ class VoiceRouteTests(unittest.TestCase):
         self.assertEqual(self.post('/api/voice/reply', {'text': 'hi'}, csrf).get_json()['error'], 'voice_not_started')
         start = self.post('/api/voice/start', {'mode': 'interview', 'notes': 'I play guitar', 'language': 'fr',
                                                'voiceId': 'Voice_1'}, csrf)
-        self.assertEqual(start.get_json(), {'reply': 'reply 1'})
-        system, messages = self.voice.replies[0]
+        self.assertEqual(start.get_json(), {'reply': 'reply 1', 'play': []})
+        system, history = self.voice.replies[0]
         self.assertIn('I play guitar', system)
         self.assertIn('Converse in French.', system)
-        self.assertEqual(messages[0]['role'], 'user')
+        self.assertEqual(history[0][0], 'user')
         self.assertIn('not logged in', self.voice.tool_result)
         self.assertEqual(self.pipe_calls, [])  # No Deezer session, so nothing reached Pipe.
-        self.assertEqual(self.post('/api/voice/reply', {'text': 'Tell me more'}, csrf).get_json(), {'reply': 'reply 2'})
+        self.assertEqual(self.post('/api/voice/reply', {'text': 'Tell me more'}, csrf).get_json(), {'reply': 'reply 2', 'play': []})
         _, history = self.voice.replies[1]
-        self.assertEqual([m['role'] for m in history], ['user', 'assistant', 'user'])
+        self.assertEqual([turn[0] for turn in history], ['user', 'model', 'user'])
+        self.assertEqual(history[-1], ('user', 'Tell me more'))
         speech = self.post('/api/voice/speak', {'text': 'reply 2'}, csrf)
         self.assertEqual((speech.status_code, speech.mimetype, speech.data), (200, 'audio/wav', b'RIFFfake'))
         self.assertEqual(self.voice.spoken, [('reply 2', 'Voice_1')])
         self.assertEqual(self.post('/api/voice/token', None, csrf).get_json(), {'token': 'single-use'})
+
+    def test_culture_guide_conversation_saves_playlist_json(self):
+        csrf = self.csrf()
+        start = self.post('/api/voice/start', {'mode': 'guide', 'notes': 'I love the Beatles'}, csrf)
+        self.assertEqual(start.get_json(), {'reply': 'guide 1', 'play': []})
+        system, turns = self.voice.guide_calls[0]
+        self.assertIn('Culture Guide', system)
+        self.assertIn('I love the Beatles', system)
+        self.assertTrue(turns[0]['hidden'])  # The join cue isn't something the listener said.
+        self.assertEqual(self.post('/api/voice/finish', None, csrf).get_json(), {'error': 'nothing_to_save'})
+        reply = self.post('/api/voice/reply', {'text': 'Tell me about Here Comes The Sun'}, csrf).get_json()
+        self.assertEqual(reply['play'][0]['title'], 'Something')
+        self.assertEqual(self.catalog_queries, ['Something The Beatles'])
+        found = reply['play'][0]['deezer']
+        self.assertEqual((found['id'], found['link']), (116348454, 'https://www.deezer.com/track/116348454'))
+        self.assertTrue(found['preview'].startswith('https://cdnt-preview.dzcdn.net/'))
+        finish = self.post('/api/voice/finish', None, csrf)
+        self.assertEqual(finish.status_code, 200)
+        body = finish.get_json()
+        self.assertEqual(body['playlist']['tracks'][0]['title'], 'Something')
+        self.assertEqual(body['playlist']['tracks'][0]['deezer']['id'], 116348454)
+        saved = Path(self.directory.name) / body['file']
+        data = json.loads(saved.read_text(encoding='utf-8'))
+        self.assertEqual([t['speaker'] for t in data['turns']], ['guide', 'listener', 'guide'])
+        self.assertTrue(saved.name.endswith('-live.json'))
+        # The conversation is closed after saving.
+        self.assertEqual(self.post('/api/voice/reply', {'text': 'more'}, csrf).get_json()['error'], 'voice_not_started')
+
+    def test_finish_refuses_non_guide_modes(self):
+        csrf = self.csrf()
+        self.post('/api/voice/start', {'mode': 'casual'}, csrf)
+        self.post('/api/voice/reply', {'text': 'hi'}, csrf)
+        self.assertEqual(self.post('/api/voice/finish', None, csrf).get_json(), {'error': 'nothing_to_save'})
 
     def test_tool_searches_deezer_as_logged_in_user(self):
         from urllib.parse import parse_qs, urlparse
