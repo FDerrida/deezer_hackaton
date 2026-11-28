@@ -1,0 +1,269 @@
+{
+  "example": "example_1",
+  "persona": "music_journalist",
+  "variant": "friends",
+  "conversation": {
+    "conversation_id": "beatles_discovery_001",
+    "title": "Discovering The Beatles",
+    "language": "en",
+    "description": "A predefined Culture Guide conversation used to test extracting music recommendations and creating a Deezer playlist.",
+    "messages": [
+      {
+        "message_id": "m001",
+        "role": "user",
+        "content": "Hey Culture Guide, I have just discovered \"Here Comes The Sun\" and I would like to know more about the artists."
+      },
+      {
+        "message_id": "m002",
+        "role": "assistant",
+        "content": "Oh, great discovery! \"Here Comes The Sun\" is one of The Beatles' most beloved songs. It was written by George Harrison and released in 1969 on their album Abbey Road. The Beatles were four musicians from Liverpool who changed the history of popular music. What would you like to discover first? Their history as a band, the individual personalities behind the music, or how they became one of the most influential groups in music history?",
+        "recommendations": []
+      },
+      {
+        "message_id": "m003",
+        "role": "user",
+        "content": "I would like to know about their history. How did they become so famous?"
+      },
+      {
+        "message_id": "m004",
+        "role": "assistant",
+        "content": "Their story is fascinating! The Beatles started playing together in Liverpool in the late 1950s. John Lennon and Paul McCartney formed the original songwriting partnership, and George Harrison and Ringo Starr became part of the classic line-up. Their big breakthrough came in 1962, when they signed with producer George Martin. In 1963, they became a phenomenon in the UK, and shortly afterwards, Beatlemania took over the United States too! Their music evolved tremendously over the years, moving from energetic rock'n'roll to more experimental sounds, incorporating Indian music, psychedelic influences and orchestral arrangements. Have you noticed how different their early sound is from \"Here Comes The Sun\"?",
+        "recommendations": [
+          {
+            "artist": "The Beatles",
+            "track": "She Loves You",
+            "release_year": 1963,
+            "reason": "An example of the band's early, energetic sound.",
+            "action": "play",
+            "playlist_eligible": true
+          }
+        ]
+      },
+      {
+        "message_id": "m005",
+        "role": "user",
+        "content": "Yes! I really like the more peaceful sound of Here Comes The Sun. Who wrote it?"
+      },
+      {
+        "message_id": "m006",
+        "role": "assistant",
+        "content": "That was George Harrison! Although John Lennon and Paul McCartney were the band's main songwriting duo, George Harrison gradually developed into a fantastic songwriter himself. He wrote \"Here Comes The Sun\" in 1969 while taking a break from the stress of the Beatles' business affairs. He was visiting his friend Eric Clapton's garden when he came up with the song. The lyrics reflect a feeling of relief, optimism and the arrival of better days. George also explored Indian classical music and was strongly influenced by the sitar player Ravi Shankar. Would you like to explore George Harrison's solo career, or are you more interested in discovering the other Beatles?",
+        "recommendations": [
+          {
+            "artist": "The Beatles",
+            "track": "Something",
+            "release_year": 1969,
+            "reason": "Another beautiful composition by George Harrison, featured on Abbey Road.",
+            "action": "play",
+            "playlist_eligible": true
+          }
+        ]
+      },
+      {
+        "message_id": "m007",
+        "role": "user",
+        "content": "I'd like to know more about the other members. Were they all musicians and songwriters?"
+      },
+      {
+        "message_id": "m008",
+        "role": "assistant",
+        "content": "Absolutely! Each member brought something unique to the band. John Lennon was known for his distinctive voice, rebellious personality and imaginative songwriting. Paul McCartney was a multi-instrumentalist and prolific songwriter who wrote or co-wrote hits like \"Hey Jude\" and \"Let It Be\". George Harrison was the lead guitarist, whose songwriting became increasingly important towards the end of the band's career. Ringo Starr was the drummer, known for his distinctive rhythmic style, and he also sang lead vocals on songs like \"Yellow Submarine\". Together, they created something special, but their different personalities and artistic ambitions eventually contributed to tensions within the group.",
+        "recommendations": [
+          {
+            "artist": "The Beatles",
+            "track": "A Day in the Life",
+            "release_year": 1967,
+            "reason": "A composition that showcases the band's songwriting and studio experimentation.",
+            "action": "play",
+            "playlist_eligible": true
+          }
+        ]
+      },
+      {
+        "message_id": "m009",
+        "role": "user",
+        "content": "Interesting! Why did they eventually split up?"
+      },
+      {
+        "message_id": "m010",
+        "role": "assistant",
+        "content": "By the late 1960s, tensions were growing. Each member was developing different musical interests, and disagreements about business decisions and creative direction became increasingly difficult to manage. John Lennon was also becoming more focused on his relationship and artistic projects with Yoko Ono. The Beatles officially announced their separation in 1970, shortly after releasing Let It Be. Their individual careers continued to flourish: John Lennon released \"Imagine\" in 1971, Paul McCartney formed Wings, George Harrison released the album All Things Must Pass, and Ringo Starr enjoyed a successful solo career.",
+        "recommendations": [
+          {
+            "artist": "George Harrison",
+            "track": "My Sweet Lord",
+            "release_year": 1970,
+            "reason": "A solo song blending pop, gospel and spiritual influences, suggested because the user enjoys George Harrison's peaceful style.",
+            "action": "play",
+            "playlist_eligible": true
+          }
+        ]
+      },
+      {
+        "message_id": "m011",
+        "role": "user",
+        "content": "I really like that! Can you recommend some other artists who have a similar sound to George Harrison?"
+      },
+      {
+        "message_id": "m012",
+        "role": "assistant",
+        "content": "Of course! Since you enjoy George Harrison's melodic, peaceful and slightly spiritual sound, here are three artists worth exploring. Nick Drake has delicate acoustic guitar, intimate vocals and a peaceful atmosphere. Cat Stevens is known for beautiful songwriting and philosophical, emotional lyrics. Donovan has a folk sound with a dreamy atmosphere. These artists share some of the introspective and melodic qualities you seem to enjoy.",
+        "recommendations": [
+          {
+            "artist": "Nick Drake",
+            "track": "Pink Moon",
+            "reason": "Delicate acoustic guitar, intimate vocals and a peaceful atmosphere.",
+            "action": "play",
+            "playlist_eligible": true
+          },
+          {
+            "artist": "Cat Stevens",
+            "track": "Father and Son",
+            "reason": "Thoughtful songwriting with philosophical and emotional lyrics.",
+            "action": "play",
+            "playlist_eligible": true
+          },
+          {
+            "artist": "Donovan",
+            "track": "Catch the Wind",
+            "reason": "Dreamy folk with an introspective atmosphere.",
+            "action": "play",
+            "playlist_eligible": true
+          }
+        ]
+      },
+      {
+        "message_id": "m013",
+        "role": "user",
+        "content": "Thanks! I think I'd like to explore more music from the 1960s."
+      },
+      {
+        "message_id": "m014",
+        "role": "assistant",
+        "content": "Excellent choice! The 1960s were an incredible decade for music. Beyond The Beatles, it was a period of musical revolution, with artists experimenting with new sounds, instruments and recording techniques. Based on what you've enjoyed so far, I'd suggest exploring psychedelic rock, folk rock and classic rock. Would you prefer to explore the psychedelic side of the 1960s, discover more folk music, or stay close to the melodic rock sound of The Beatles?",
+        "recommendations": [
+          {
+            "artist": "Pink Floyd",
+            "track": "See Emily Play",
+            "reason": "A recommendation for exploring the psychedelic side of 1960s music.",
+            "action": "play",
+            "playlist_eligible": true
+          },
+          {
+            "artist": "Simon & Garfunkel",
+            "track": "The Sound of Silence",
+            "reason": "A folk-rock recommendation with a reflective atmosphere.",
+            "action": "play",
+            "playlist_eligible": true
+          },
+          {
+            "artist": "The Rolling Stones",
+            "track": "She's a Rainbow",
+            "reason": "A colourful example of the band's late-1960s sound.",
+            "action": "play",
+            "playlist_eligible": true
+          }
+        ]
+      }
+    ],
+    "playlist_generation": {
+      "source": "messages[].recommendations[]",
+      "include_only": {
+        "playlist_eligible": true,
+        "action": "play"
+      },
+      "deduplicate_by": [
+        "artist",
+        "track"
+      ],
+      "track_lookup": {
+        "provider": "Deezer",
+        "search_fields": [
+          "artist",
+          "track"
+        ],
+        "store_result": "deezer_track_id"
+      },
+      "notes": [
+        "Recommendations are stored as structured objects rather than being parsed from message text.",
+        "A track mentioned in the conversation is not automatically a playlist recommendation.",
+        "Resolve each artist and track against the Deezer catalogue before creating the playlist.",
+        "The example does not contain Deezer track IDs; those should be populated by your catalogue search step."
+      ]
+    }
+  },
+  "playlist": [
+    {
+      "artist": "The Beatles",
+      "track": "She Loves You (Mono / Remastered)",
+      "deezer_track_id": "116348596",
+      "reason": "An example of the band's early, energetic sound."
+    },
+    {
+      "artist": "The Beatles",
+      "track": "Something (Remastered 2009)",
+      "deezer_track_id": "116348454",
+      "reason": "Another beautiful composition by George Harrison, featured on Abbey Road."
+    },
+    {
+      "artist": "The Beatles",
+      "track": "A Day In The Life",
+      "deezer_track_id": "126848611",
+      "reason": "A composition that showcases the band's songwriting and studio experimentation."
+    },
+    {
+      "artist": "George Harrison",
+      "track": "My Sweet Lord",
+      "deezer_track_id": "5889612",
+      "reason": "A solo song blending pop, gospel and spiritual influences, suggested because the user enjoys George Harrison's peaceful style."
+    },
+    {
+      "artist": "Nick Drake",
+      "track": "Pink Moon",
+      "deezer_track_id": "1379123002",
+      "reason": "Delicate acoustic guitar, intimate vocals and a peaceful atmosphere."
+    },
+    {
+      "artist": "Cat Stevens",
+      "track": "Father And Son",
+      "deezer_track_id": "1157032882",
+      "reason": "Thoughtful songwriting with philosophical and emotional lyrics."
+    },
+    {
+      "artist": "Donovan",
+      "track": "Catch The Wind",
+      "deezer_track_id": "5820146",
+      "reason": "Dreamy folk with an introspective atmosphere."
+    },
+    {
+      "artist": "Pink Floyd",
+      "track": "See Emily Play",
+      "deezer_track_id": "116914280",
+      "reason": "A recommendation for exploring the psychedelic side of 1960s music."
+    },
+    {
+      "artist": "Simon & Garfunkel",
+      "track": "The Sound Of Silence",
+      "deezer_track_id": "2468570",
+      "reason": "A folk-rock recommendation with a reflective atmosphere."
+    },
+    {
+      "artist": "The Rolling Stones",
+      "track": "She's A Rainbow",
+      "deezer_track_id": "1097280972",
+      "reason": "A colourful example of the band's late-1960s sound."
+    }
+  ],
+  "context_tracks": [
+    {
+      "artist": "",
+      "track": "One More Time",
+      "deezer_track_id": "3135553"
+    },
+    {
+      "artist": "",
+      "track": "Here Comes The Sun (Remastered 2009)",
+      "deezer_track_id": "116348464"
+    }
+  ]
+}

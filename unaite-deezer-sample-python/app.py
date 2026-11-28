@@ -96,6 +96,11 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     sessions = {}
     guard = threading.RLock()
     sdk = root / 'node_modules/@deezer/sdk-player/build/umd/index.js'
+    agent_dir = root / 'deezer_music_agent'
+    # Data folders live next to the kit or inside it: prefer the kit-local copy.
+    def data_dir(name):
+        inside, outside = root / name, root.parent / name
+        return inside if inside.is_dir() else outside
 
     def error(name, status):
         return jsonify(error=name), status
@@ -239,7 +244,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         parts = name.split('/')
         if len(parts) != 2 or not all(re.fullmatch(r'[a-z0-9_-]+', part) for part in parts):
             return error('invalid_request', 400)
-        path = root.parent / 'examples' / parts[0] / f'{parts[1]}.json'
+        path = data_dir('examples') / parts[0] / f'{parts[1]}.json'
         if not path.is_file():
             return error('not_found', 404)
         return send_file(path)
@@ -264,7 +269,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                     return error('invalid_request', 400)
                 entry[key] = value
             cleaned.append(entry)
-        directory = root.parent / 'examples' / name
+        directory = data_dir('examples') / name
         if not directory.is_dir():
             return error('not_found', 404)
         payload = {'description': "Contexte musical choisi par l'utilisateur (Culture Guide).",
@@ -272,6 +277,95 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         (directory / 'liked_songs.json').write_text(
             json.dumps(payload, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         return jsonify(saved=True, count=len(cleaned))
+
+    @app.get('/api/persona')
+    def get_persona():
+        try:
+            personas = json.loads((agent_dir / 'AGENTS_personas.json').read_text(encoding='utf-8'))
+            config = json.loads((agent_dir / 'AGENTS_config.json').read_text(encoding='utf-8'))
+        except Exception:
+            return error('not_found', 404)
+        if not isinstance(personas, dict) or not isinstance(config, dict):
+            return error('not_found', 404)
+        return jsonify(personas=personas.get('personas', {}),
+                       selected=config.get('default_persona', ''))
+
+    @app.post('/api/persona')
+    def select_persona():
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or set(body) - {'persona'}
+                or not isinstance(body.get('persona'), str)):
+            return error('invalid_request', 400)
+        key = body['persona']
+        try:
+            personas = json.loads((agent_dir / 'AGENTS_personas.json').read_text(encoding='utf-8'))
+            config = json.loads((agent_dir / 'AGENTS_config.json').read_text(encoding='utf-8'))
+        except Exception:
+            return error('not_found', 404)
+        if key not in (personas.get('personas') or {}):
+            return error('invalid_request', 400)
+        # The LLM context reads both: config picks the persona, the personas
+        # file carries selected_persona alongside its selection_rule.
+        config['default_persona'] = key
+        personas['selected_persona'] = key
+        (agent_dir / 'AGENTS_config.json').write_text(
+            json.dumps(config, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        (agent_dir / 'AGENTS_personas.json').write_text(
+            json.dumps(personas, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        return jsonify(saved=True, persona=key)
+
+    @app.get('/api/summary-constraints')
+    def summary_constraints():
+        path = data_dir('make_summary') / 'summary_constraints.json'
+        if not path.is_file():
+            return error('not_found', 404)
+        return send_file(path)
+
+    @app.post('/api/summary')
+    def save_summary():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) - {'example', 'request'}:
+            return error('invalid_request', 400)
+        name, payload = body.get('example'), body.get('request')
+        if (not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_-]+', name)
+                or not isinstance(payload, dict)
+                or set(payload) - {'persona', 'conversation', 'playlist', 'context_tracks', 'variant'}):
+            return error('invalid_request', 400)
+        persona = payload.get('persona')
+        if not isinstance(persona, str) or len(persona) > 100:
+            return error('invalid_request', 400)
+        variant = payload.get('variant', 'story')
+        if not isinstance(variant, str) or variant not in ('story', 'friends'):
+            return error('invalid_request', 400)
+        playlist = payload.get('playlist')
+        if not isinstance(playlist, list) or len(playlist) > 100:
+            return error('invalid_request', 400)
+        for item in playlist:
+            if not isinstance(item, dict) or set(item) - {'artist', 'track', 'deezer_track_id', 'reason'}:
+                return error('invalid_request', 400)
+            if any(not isinstance(value, str) or len(value) > 300 for value in item.values()):
+                return error('invalid_request', 400)
+        context_tracks = payload.get('context_tracks')
+        if not isinstance(context_tracks, list) or len(context_tracks) > 200:
+            return error('invalid_request', 400)
+        for item in context_tracks:
+            if not isinstance(item, dict) or set(item) - {'artist', 'track', 'deezer_track_id'}:
+                return error('invalid_request', 400)
+            if any(not isinstance(value, str) or len(value) > 200 for value in item.values()):
+                return error('invalid_request', 400)
+        conversation = payload.get('conversation')
+        if not isinstance(conversation, dict):
+            return error('invalid_request', 400)
+        raw = json.dumps(payload, ensure_ascii=False)
+        if len(raw) > 256 * 1024:
+            return error('invalid_request', 400)
+        directory = data_dir('make_summary')
+        if not directory.is_dir():
+            return error('not_found', 404)
+        record = {'example': name, **payload, 'variant': variant}
+        (directory / 'summary_request.json').write_text(
+            json.dumps(record, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        return jsonify(saved=True, playlist_size=len(playlist))
 
     @app.get('/app.js')
     def javascript():

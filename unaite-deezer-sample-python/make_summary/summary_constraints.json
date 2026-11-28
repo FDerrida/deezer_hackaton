@@ -1,0 +1,57 @@
+{
+  "purpose": "Generate a shareable summary of a Culture Guide conversation, ready to be read aloud by a vocal agent with the music in the background.",
+  "variants": {
+    "story": {
+      "audience": "Public (social media, Instagram story).",
+      "limits": "Readable in less than 30 seconds, strictly under 90 words.",
+      "detail": "Short punchy journey; checkpoints only, no recommendation reasons."
+    },
+    "friends": {
+      "audience": "Deezer friends only, never public.",
+      "limits": "No reading-time limit, but still a journey, not a lecture.",
+      "detail": "More detailed narrative: each checkpoint keeps its recommendation reason and the listener's musical context is mentioned."
+    }
+  },
+  "constraints": [
+    {
+      "id": "reading_time",
+      "applies_to": "story",
+      "rule": "The story summary should be readable in less than 30 seconds.",
+      "max_reading_seconds": 30,
+      "max_words": 90
+    },
+    {
+      "id": "music_checkpoints",
+      "rule": "The summary must contain the playlist proposed during the discussion, written as inline music checkpoints.",
+      "format": "Each track appears in the text as '[Artist — Track]' (square brackets), at the point of the story where it was recommended.",
+      "vocal_agent": "The vocal agent reads the text aloud and switches the background music at every bracketed checkpoint."
+    },
+    {
+      "id": "background_music",
+      "rule": "The current song must always continue playing in the background while the vocal agent reads the summary.",
+      "detail": "The summary never asks the listener to stop or pause the music. Bracketed checkpoints switch which track plays in the background; they never interrupt playback. The previous track keeps playing until the next checkpoint."
+    },
+    {
+      "id": "third_person_journey",
+      "rule": "Both variants are written in the third person, as a journey description.",
+      "guideline": "Describe the listener's path ('the listener discovered...', 'the journey moved from... to...'); never use 'I' or 'you'."
+    },
+    {
+      "id": "persona_voice",
+      "rule": "The narration style must follow the persona selected for the conversation.",
+      "source": "deezer_music_agent/AGENTS_personas.json (selected_persona)",
+      "guideline": "The persona changes tone and framing (interviewer, professor, DJ, journalist), not the facts or the playlist."
+    },
+    {
+      "id": "share_scope",
+      "rule": "The story variant is public; the detailed variant is shared only with Deezer friends.",
+      "detail": "The friends variant states its private scope in its last line."
+    }
+  ],
+  "inputs": {
+    "conversation": "examples/<example_id>/conversation.json",
+    "playlist": "resolved from messages[].recommendations[] against the Deezer catalogue",
+    "persona": "deezer_music_agent/AGENTS_personas.json (selected_persona)",
+    "request": "make_summary/summary_request.json"
+  }
+}
