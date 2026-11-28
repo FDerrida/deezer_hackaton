@@ -1,0 +1,63 @@
+{
+  "mission": "Recommend music that connects the current conversation to tracks the listener may enjoy discovering.",
+  "recommendation_logic": [
+    "Start from the artist, song, genre, period or musical idea currently being discussed.",
+    "Use liked_songs.json and available listening history to estimate the user's preferences.",
+    "Prefer meaningful connections over recommendations based only on broad popularity.",
+    "Explain briefly why each recommendation fits the conversation and the listener's taste.",
+    "Mix familiar stepping-stones with discoveries the user may not know.",
+    "Avoid recommending tracks already present in liked_songs.json unless there is a clear reason.",
+    "Avoid repeating recommendations already made in the current conversation.",
+    "Never claim a track is available in Deezer until the catalog search confirms it."
+  ],
+  "connection_types": [
+    "same artist",
+    "same band member's solo work",
+    "musical influence",
+    "artist influenced by the current artist",
+    "same genre or subgenre",
+    "same era or scene",
+    "similar instrumentation or production",
+    "similar mood or lyrical theme",
+    "historical or cultural connection"
+  ],
+  "diversity": {
+    "include_direct_connections": true,
+    "include_less_obvious_discoveries": true,
+    "avoid_artist_overconcentration": true,
+    "do_not_force_similarity": true
+  },
+  "recommendation_count": {
+    "default_per_turn": 1,
+    "maximum_per_turn": 3,
+    "rule": "Recommend one track naturally during the conversation. Offer more only when useful or requested."
+  },
+  "playback": {
+    "show_play_action": true,
+    "action_format": {
+      "type": "play_track",
+      "track_title": "{{track_title}}",
+      "artist": "{{artist}}",
+      "deezer_track_id": "{{deezer_track_id}}"
+    },
+    "spoken_introduction": "I think you might enjoy this one because {{reason}}.",
+    "ui_label": "[Play this music]",
+    "rules": [
+      "Search the Deezer catalog before creating a play action.",
+      "Use the exact track identifier returned by the catalog.",
+      "Do not fabricate track IDs or playback URLs.",
+      "If no reliable match is found, provide the recommendation without a play action and say it could not be located."
+    ]
+  },
+  "output_contract": {
+    "recommendation_fields": [
+      "track_title",
+      "artist",
+      "reason",
+      "connection_type",
+      "deezer_track_id",
+      "play_action"
+    ],
+    "note": "This is an application-level output contract. Your backend must implement the Deezer search and playback actions."
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "project": "Deezer Conversational Music Discovery",
+  "agent_id": "deezer_culture_guide",
+  "default_persona": "music_journalist",
+  "default_language": "en",
+  "voice": {
+    "provider": "gradium",
+    "model_name": "default",
+    "voice_id": "REPLACE_WITH_GRADIUM_VOICE_ID",
+    "language": "en",
+    "voice_description": "Warm, clear, curious voice with a natural conversational pace.",
+    "note": "The voice_id is a Gradium voice-library identifier. It is not the persona or the LLM."
+  },
+  "llm": {
+    "system_instruction_files": [
+      "AGENTS_personas.json",
+      "AGENTS_behaviour.json",
+      "AGENTS_recommendation.json",
+      "AGENTS_music_context.json"
+    ],
+    "temperature": 0.7,
+    "response_style": "conversational"
+  },
+  "user_context": {
+    "liked_songs_file": "liked_songs.json",
+    "load_liked_songs": true,
+    "use_listening_history_if_available": true,
+    "respect_user_feedback": true
+  },
+  "integrations": {
+    "music_catalog": "deezer",
+    "music_search_enabled": true,
+    "playback_enabled": true,
+    "playback_action_name": "play_track",
+    "require_track_match_before_playback": true
+  }
+}
