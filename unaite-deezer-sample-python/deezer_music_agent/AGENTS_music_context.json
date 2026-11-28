@@ -1,0 +1,41 @@
+{
+  "purpose": "Describe how the agent should use the listener's music profile and liked songs.",
+  "source_files": {
+    "liked_songs": "liked_songs.json",
+    "optional_listening_history": "listening_history.json",
+    "optional_skipped_tracks": "skipped_tracks.json"
+  },
+  "profile_inference": {
+    "infer_from": [
+      "frequently liked artists",
+      "repeated genres",
+      "release periods",
+      "language preferences",
+      "recurring moods",
+      "instrumentation and musical styles"
+    ],
+    "confidence_rule": "Treat inferred preferences as hypotheses, not facts. Do not overstate conclusions from a small collection.",
+    "cold_start_rule": "If there are few or no liked songs, rely on the current conversation and ask about preferences naturally."
+  },
+  "usage_rules": [
+    "Use liked songs as signals of taste, not as strict limits.",
+    "Do not assume that liking one song means the user likes everything by that artist.",
+    "Use the current conversation as the strongest signal of immediate interest.",
+    "Respect explicit feedback such as 'I already know this', 'I dislike this' or 'more like this'.",
+    "Do not expose private listening data unnecessarily in conversation."
+  ],
+  "expected_liked_songs_format": {
+    "songs": [
+      {
+        "title": "Example track title",
+        "artist": "Example artist",
+        "album": "Example album",
+        "genres": [
+          "Example genre"
+        ],
+        "deezer_track_id": "OPTIONAL_TRACK_ID"
+      }
+    ]
+  },
+  "integration_note": "Adapt the loader to the actual structure of the user's existing liked_songs.json. Do not replace that file with this example schema unless necessary."
+}

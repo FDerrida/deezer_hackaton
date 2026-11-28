@@ -26,6 +26,12 @@
 <button id="logout" class="secondary" disabled>Se déconnecter</button>
 </div>
 </section>
+<section aria-labelledby="agent-title">
+<h2 id="agent-title">Agent · Culture Guide</h2>
+<p id="agent-status" role="status">Chargement des personas…</p>
+<div id="persona-list" class="persona-grid" aria-label="Personas de l'agent"></div>
+<p class="hint">Fonctions de l'agent : personas configurables (ci-dessus), contexte musical (vos titres choisis), recommandations connectées à la conversation et actions « Écouter » directes, voix Gradium. Le persona choisi est enregistré dans deezer_music_agent/AGENTS_config.json et AGENTS_personas.json — le contexte de votre LLM.</p>
+</section>
 <section aria-labelledby="liked-title">
 <h2 id="liked-title">Contexte musical</h2>
 <p id="liked-status" role="status">Connectez-vous pour charger votre bibliothèque.</p>
@@ -49,6 +55,16 @@
 <button id="create-playlist" class="secondary" disabled>Créer la playlist Deezer</button>
 </div>
 <p id="playlist-result" role="status"></p>
+</section>
+<section aria-labelledby="summary-title">
+<h2 id="summary-title">Résumé partageable</h2>
+<p id="summary-status" role="status">Transformez la conversation en récit de voyage, prêt pour une story Instagram.</p>
+<div class="actions">
+<button id="generate-summary" disabled>Générer le résumé</button>
+<button id="copy-summary" class="secondary" disabled>Copier le texte</button>
+</div>
+<div id="summary-output" class="summary-output" hidden></div>
+<p class="hint">Contraintes (make_summary/summary_constraints.json) : lecture en moins de 30 secondes, playlist de la discussion incluse, rédigé à la 3e personne comme un récit de voyage, format story Instagram. Le texte affiché est un brouillon ; la requête complète (conversation, playlist, persona, contexte) est enregistrée dans make_summary/summary_request.json pour votre LLM.</p>
 </section>
 <section aria-labelledby="player-title" class="player-bar">
 <h2 id="player-title">Lecteur</h2>

@@ -58,10 +58,11 @@ async function loadSession() {
   if (!response.ok) throw new Error('request_failed');
   session = await response.json(); $('csrf').value = session.csrf;
   $('login').disabled = !session.configured;
-  for (const id of ['refresh', 'logout', 'search']) $(id).disabled = !session.authenticated;
+  for (const id of ['refresh', 'logout', 'search', 'generate-summary']) $(id).disabled = !session.authenticated;
   $('create-playlist').disabled = true;
   $('session-status').textContent = !session.configured ? messages.configure_client_id : session.authenticated ? 'Compte connecté · prêt à explorer.' : 'Connectez votre compte Deezer pour commencer.';
   $('sdk-status').textContent = !session.sdkAvailable ? messages.sdk_missing : !session.appId ? messages.app_id_missing : 'SDK disponible · cliquez sur Écouter pour préparer le lecteur.';
+  loadAgent();
   if (session.authenticated) {try {await loadLibrary();} catch {} renderConversation().catch(fail);}
 }
 function loadSdk() {
@@ -141,6 +142,8 @@ const CONTEXT_SEED = [
 
 const SEARCH_QUERIES = [
   {pick: d => d.search?.results?.tracks?.edges,
+   query: `query Search($q: String!) { search(query: $q) { results { tracks(first: 8) { edges { node { id title duration artist { name } media { rights { sub { available } } } } } } } } }`},
+  {pick: d => d.search?.results?.tracks?.edges,
    query: `query Search($q: String!) { search(query: $q) { results { tracks(first: 8) { edges { node { id title duration artists(first: 3) { edges { node { name } } } media { rights { sub { available } } } } } } } } }`},
   {pick: d => d.search?.results?.tracks?.edges,
    query: `query Search($q: String!) { search(query: $q) { results { tracks(first: 8) { edges { node { id title duration media { rights { sub { available } } } } } } } } }`},
@@ -178,8 +181,13 @@ async function tryQueries(queries, variables = {}) {
 
 function trackOf(node) {return node?.track || node;}
 
+function artistName(track) {
+  const name = track?.artists?.edges?.[0]?.node?.name || track?.artist?.name || track?.artist || '';
+  return String(name).trim();
+}
+
 function trackLabel(track) {
-  const artist = track.artists?.edges?.[0]?.node?.name;
+  const artist = artistName(track);
   return (artist ? artist + ' — ' : '') + (track.title || '?');
 }
 
@@ -255,6 +263,57 @@ async function saveContext() {
       tracks: contextTracks.map(t => ({artist: t.artist, track: t.title, deezer_track_id: String(t.id)}))});
     return true;
   } catch (error) {fail(error); return false;}
+}
+
+// ---- Agent personas: click to switch, persisted into the agent's JSON files ----
+let personaCards = new Map(), selectedPersona = '';
+
+async function loadAgent() {
+  try {
+    const response = await originalFetch('/api/persona');
+    if (!response.ok) throw new Error('request_failed');
+    const data = await response.json();
+    selectedPersona = data.selected || '';
+    const grid = $('persona-list'); grid.replaceChildren(); personaCards = new Map();
+    for (const [key, persona] of Object.entries(data.personas || {})) {
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'persona-card';
+      const name = document.createElement('span'); name.className = 'persona-name';
+      name.textContent = persona.name || key;
+      const role = document.createElement('span'); role.className = 'persona-role';
+      role.textContent = persona.mission || persona.role || '';
+      const ideal = document.createElement('span'); ideal.className = 'persona-ideal';
+      ideal.textContent = 'Idéal pour : ' + (persona.ideal_for || '—');
+      card.append(name, role, ideal);
+      card.onclick = () => selectPersona(key);
+      personaCards.set(key, card);
+      grid.append(card);
+    }
+    updatePersonaCards();
+    updateAgentStatus('Cliquez sur un persona : le choix est enregistré dans les fichiers JSON de l\'agent.');
+  } catch {$('agent-status').textContent = 'Personas indisponibles (deezer_music_agent/ manquant ?).';}
+}
+
+function updatePersonaCards() {
+  for (const [key, card] of personaCards) card.classList.toggle('active', key === selectedPersona);
+}
+
+function updateAgentStatus(text) {
+  const persona = personaCards.get(selectedPersona);
+  const name = persona?.querySelector('.persona-name')?.textContent || selectedPersona;
+  $('agent-status').textContent = text || (selectedPersona ? 'Persona actif : ' + name + '.' : 'Aucun persona sélectionné.');
+}
+
+async function selectPersona(key) {
+  selectedPersona = key;
+  updatePersonaCards();
+  updateAgentStatus('Enregistrement…');
+  try {
+    await post('/api/persona', {persona: key});
+    updateAgentStatus();
+  } catch (error) {
+    updateAgentStatus('Échec de l\'enregistrement (' + (error?.message || 'erreur') + ').');
+  }
 }
 
 async function loadContextSeed() {
@@ -342,7 +401,8 @@ $('search-form').addEventListener('submit', async event => {
 function matchScore(track, rec) {
   const title = String(track.title || '').toLowerCase().trim();
   const wantTitle = String(rec.track || '').toLowerCase().trim();
-  const artists = ((track.artists?.edges) || []).map(e => String(e.node?.name || '').toLowerCase());
+  const artists = [artistName(track), ...(track.artists?.edges || []).map(e => e.node?.name)]
+    .filter(Boolean).map(n => String(n).toLowerCase());
   const wantArtist = String(rec.artist || '').toLowerCase().trim();
   let score = 0;
   if (title === wantTitle) score += 2;
@@ -352,12 +412,14 @@ function matchScore(track, rec) {
 }
 
 async function resolveOnDeezer(rec) {
-  // Rich query: artist names let us verify the match. Known-good fallback without them.
-  const rich = `query FindTrack($q: String!) { search(query: $q) { results { tracks(first: 10) { edges { node { id title duration artists(first: 3) { edges { node { name } } } media { rights { sub { available } } } } } } } } }`;
+  // Rich queries: artist names let us verify the match (two schema shapes tried).
+  const richArtist = `query FindTrack($q: String!) { search(query: $q) { results { tracks(first: 10) { edges { node { id title duration artist { name } media { rights { sub { available } } } } } } } } }`;
+  const richArtists = `query FindTrack($q: String!) { search(query: $q) { results { tracks(first: 10) { edges { node { id title duration artists(first: 3) { edges { node { name } } } media { rights { sub { available } } } } } } } } }`;
   const minimal = `query FindTrack($q: String!) { search(query: $q) { results { tracks(first: 10) { edges { node { id title duration media { rights { sub { available } } } } } } } } }`;
   let data;
-  try {data = await gql(rich, {q: rec.artist + ' ' + rec.track});}
-  catch (error) {data = await gql(minimal, {q: rec.artist + ' ' + rec.track});}
+  try {data = await gql(richArtist, {q: rec.artist + ' ' + rec.track});}
+  catch {try {data = await gql(richArtists, {q: rec.artist + ' ' + rec.track});}
+         catch {data = await gql(minimal, {q: rec.artist + ' ' + rec.track});}}
   const edges = data.search?.results?.tracks?.edges || [];
   if (!edges.length) return null;
   // Prefer tracks the subscription can actually play, then the best title/artist match.
@@ -421,7 +483,7 @@ async function resolveQueue(queue) {
     if (found) {
       const track = found.track;
       resolvedTracks.push({track, rec: item.rec});
-      item.title.textContent = track.title + ' · ' + (track.artists?.edges?.[0]?.node?.name || item.rec.artist) + (found.playable ? '' : ' · droits de lecture indisponibles');
+      item.title.textContent = track.title + ' · ' + (artistName(track) || item.rec.artist) + (found.playable ? '' : ' · droits de lecture indisponibles');
       if (found.playable) {
         item.button.textContent = 'Écouter'; item.button.disabled = false;
         item.button.onclick = async () => {
@@ -441,8 +503,50 @@ async function resolveQueue(queue) {
     }
   }
   $('create-playlist').disabled = resolvedTracks.length === 0;
+  $('generate-summary').disabled = false;
   const playable = resolvedTracks.filter(r => r.track.media?.rights?.sub?.available === true).length;
   $('playlist-result').textContent = resolvedTracks.length + '/' + queue.length + ' recommandations résolues · ' + playable + ' écoutable(s) avec votre compte.';
+}
+
+// ---- Sharable summary: journey draft + LLM request persisted in make_summary/ ----
+// Constraints live in make_summary/summary_constraints.json: readable in less
+// than 30 seconds, playlist included, third-person journey, Instagram story.
+let summaryText = '';
+
+function buildSummaryDraft() {
+  const firstUser = (exampleData?.messages || []).find(m => m.role === 'user');
+  const title = exampleData?.title || 'Culture Guide';
+  const lines = [];
+  lines.push("Avec le Culture Guide, l'auditeur a suivi « " + title + " ».");
+  if (firstUser?.content) lines.push('Le voyage a commencé ainsi : « ' + firstUser.content + ' »');
+  if (resolvedTracks.length) {
+    lines.push('En ' + resolvedTracks.length + ' étapes musicales, la conversation a traversé :');
+    for (const r of resolvedTracks) {
+      lines.push('· ' + (artistName(r.track) || r.rec.artist || '?') + ' — ' + r.track.title);
+    }
+    lines.push('La playlist de la discussion est prête à être rejouée.');
+  }
+  return lines.join('\n');
+}
+
+async function generateSummary() {
+  if (!exampleData) return;
+  $('summary-status').textContent = 'Génération du résumé…';
+  summaryText = buildSummaryDraft();
+  const output = $('summary-output');
+  output.textContent = summaryText; output.hidden = false;
+  $('copy-summary').disabled = false;
+  await post('/api/summary', {example: EXAMPLE_ID, request: {
+    persona: selectedPersona,
+    conversation: exampleData,
+    playlist: resolvedTracks.map(r => ({
+      artist: artistName(r.track) || r.rec.artist || '',
+      track: r.track.title || r.rec.track,
+      deezer_track_id: String(r.track.id),
+      reason: r.rec.reason || ''})),
+    context_tracks: contextTracks.map(t => ({artist: t.artist, track: t.title, deezer_track_id: String(t.id)})),
+  }});
+  $('summary-status').textContent = 'Brouillon affiché · requête complète enregistrée dans make_summary/summary_request.json.';
 }
 
 $('create-playlist').onclick = async () => {
@@ -457,6 +561,14 @@ $('create-playlist').onclick = async () => {
     fail(error);
     $('playlist-result').textContent = 'La mutation a été refusée par Pipe. Vérifiez son nom exact dans le playground (introspection) et adaptez CREATE_PLAYLIST_MUTATION.';
   } finally {$('create-playlist').disabled = resolvedTracks.length === 0;}
+};
+$('generate-summary').onclick = () => generateSummary().catch(error => {
+  fail(error);
+  $('summary-status').textContent = 'Génération impossible (' + (error?.detail || error?.message || 'erreur') + ').';
+});
+$('copy-summary').onclick = async () => {
+  try {await navigator.clipboard.writeText(summaryText); $('summary-status').textContent = 'Résumé copié dans le presse-papiers.';}
+  catch {$('summary-status').textContent = 'Copie impossible : sélectionnez le texte à la main.';}
 };
 $('play').onclick = () => {try {if (player && selectedTrack) player.play();} catch {fail(new Error('playback_failed'));}};
 $('pause').onclick = () => {if (player) player.pause();};
