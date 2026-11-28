@@ -58,7 +58,8 @@ async function loadSession() {
   if (!response.ok) throw new Error('request_failed');
   session = await response.json(); $('csrf').value = session.csrf;
   $('login').disabled = !session.configured;
-  for (const id of ['refresh', 'logout', 'search', 'generate-summary']) $(id).disabled = !session.authenticated;
+  for (const id of ['refresh', 'logout', 'search']) $(id).disabled = !session.authenticated;
+  $('generate-summary').disabled = false; // The summary works from the saved discussion, with or without a login.
   $('create-playlist').disabled = true;
   $('session-status').textContent = !session.configured ? messages.configure_client_id : session.authenticated ? 'Compte connecté · prêt à explorer.' : 'Connectez votre compte Deezer pour commencer.';
   $('sdk-status').textContent = !session.sdkAvailable ? messages.sdk_missing : !session.appId ? messages.app_id_missing : 'SDK disponible · cliquez sur Écouter pour préparer le lecteur.';
@@ -122,6 +123,7 @@ async function selectTrack(track) {
 // Recipe from examples/*/playlist_generation: filter, dedupe, resolve on Deezer.
 const EXAMPLE_ID = 'example_1';
 const EXAMPLE_NAME = EXAMPLE_ID + '/beatles_culture_guide_discussion';
+const LIVE_EXAMPLE_NAME = EXAMPLE_ID + '/live_culture_guide_discussion';
 // The hand-built context is persisted to examples/<EXAMPLE_ID>/liked_songs.json
 // so it can be given to the Culture Guide LLM as the user's taste context.
 const CREATE_PLAYLIST_MUTATION = `mutation CreatePlaylist($title: String!, $trackIds: [ID!]!) {
@@ -284,7 +286,11 @@ async function loadAgent() {
       role.textContent = persona.mission || persona.role || '';
       const ideal = document.createElement('span'); ideal.className = 'persona-ideal';
       ideal.textContent = 'Idéal pour : ' + (persona.ideal_for || '—');
-      card.append(name, role, ideal);
+      const voices = Object.entries(persona.voices || {}).map(([lang, voice]) => voice + ' (' + lang + ')');
+      const voice = document.createElement('span'); voice.className = 'persona-ideal';
+      voice.textContent = voices.length ? 'Voix : ' + voices.slice(0, 3).join(' · ') : '';
+      if (persona.custom) name.textContent += ' ✦';
+      card.append(name, role, ideal, voice);
       card.onclick = () => selectPersona(key);
       personaCards.set(key, card);
       grid.append(card);
@@ -443,7 +449,9 @@ function recCard(rec) {
 }
 
 async function renderConversation() {
-  const response = await originalFetch('/examples/' + EXAMPLE_NAME);
+  // The latest live conversation from /talk (saved on "End & save") replaces the pre-written example.
+  let response = await originalFetch('/examples/' + LIVE_EXAMPLE_NAME);
+  if (!response.ok) response = await originalFetch('/examples/' + EXAMPLE_NAME);
   if (!response.ok) throw new Error('request_failed');
   exampleData = await response.json();
   if (exampleData.title) $('demo-title').textContent = exampleData.title;
@@ -508,10 +516,38 @@ async function resolveQueue(queue) {
   $('playlist-result').textContent = resolvedTracks.length + '/' + queue.length + ' recommandations résolues · ' + playable + ' écoutable(s) avec votre compte.';
 }
 
-// ---- Sharable summary: journey draft + LLM request persisted in make_summary/ ----
-// Constraints live in make_summary/summary_constraints.json: readable in less
-// than 30 seconds, playlist included, third-person journey, Instagram story.
+// ---- Sharable summary (make_summary/) ----
+// Constraints live in make_summary/summary_constraints.json. Two variants: "story" (public, < 30 s,
+// < 90 words) and "friends" (Deezer friends only, detailed). The server writes it with Gemini in the
+// persona's style, every playlist track inline as a "[Artist — Track]" checkpoint; summary-voice.js
+// reads it aloud and switches the background music at each checkpoint.
 let summaryText = '';
+let summaryData = null; // Last server answer: {summary, checkpoints, voiceId, language, variant…}.
+
+// The text with each checkpoint highlighted (♪ Artist — Track), so the reader sees where the music changes.
+function renderSummary(text) {
+  const output = $('summary-output');
+  output.replaceChildren();
+  let index = 0;
+  for (const part of text.split(/(\[[^\[\]]+\])/)) {
+    if (!part) continue;
+    if (/^\[[^\[\]]+\]$/.test(part)) {
+      const mark = document.createElement('span');
+      mark.className = 'checkpoint'; mark.dataset.index = String(index++);
+      mark.textContent = '♪ ' + part.slice(1, -1);
+      output.append(mark);
+    } else output.append(document.createTextNode(part));
+  }
+  output.hidden = false;
+}
+
+// The discussion the summary is about: the latest saved live conversation, else the example.
+async function reloadConversationData() {
+  let response = await originalFetch('/examples/' + LIVE_EXAMPLE_NAME);
+  if (!response.ok) response = await originalFetch('/examples/' + EXAMPLE_NAME);
+  if (response.ok) exampleData = await response.json();
+  if (exampleData) $('generate-summary').disabled = false;
+}
 
 function buildSummaryDraft() {
   const firstUser = (exampleData?.messages || []).find(m => m.role === 'user');
@@ -530,30 +566,50 @@ function buildSummaryDraft() {
 }
 
 async function generateSummary() {
+  if (!exampleData) await reloadConversationData();
   if (!exampleData) return;
-  $('summary-status').textContent = 'Génération du résumé…';
-  summaryText = buildSummaryDraft();
-  const output = $('summary-output');
-  output.textContent = summaryText; output.hidden = false;
+  const variant = $('summary-variant').value === 'friends' ? 'friends' : 'story';
+  $('summary-status').textContent = 'Rédaction du résumé (' + (variant === 'story' ? 'story publique' : 'amis Deezer') + ')…';
+  $('generate-summary').disabled = true;
+  if (window.summaryVoice) window.summaryVoice.stop();
+  try {
+    summaryData = await post('/api/summary', {example: EXAMPLE_ID, request: {
+      persona: selectedPersona || '',
+      variant,
+      conversation: exampleData,
+      playlist: resolvedTracks.map(r => ({
+        artist: artistName(r.track) || r.rec.artist || '',
+        track: r.track.title || r.rec.track,
+        deezer_track_id: String(r.track.id),
+        reason: r.rec.reason || ''})),
+      context_tracks: contextTracks.map(t => ({artist: t.artist, track: t.title, deezer_track_id: String(t.id)})),
+    }});
+    summaryText = summaryData.summary;
+  } catch (error) {
+    summaryData = null; // Server unreachable: show the local draft so there is still something to share.
+    summaryText = buildSummaryDraft();
+    $('summary-output').textContent = summaryText; $('summary-output').hidden = false;
+    $('copy-summary').disabled = false; $('play-summary').disabled = true;
+    throw error;
+  } finally {
+    $('generate-summary').disabled = false;
+  }
+  renderSummary(summaryText);
   $('copy-summary').disabled = false;
-  await post('/api/summary', {example: EXAMPLE_ID, request: {
-    persona: selectedPersona,
-    conversation: exampleData,
-    playlist: resolvedTracks.map(r => ({
-      artist: artistName(r.track) || r.rec.artist || '',
-      track: r.track.title || r.rec.track,
-      deezer_track_id: String(r.track.id),
-      reason: r.rec.reason || ''})),
-    context_tracks: contextTracks.map(t => ({artist: t.artist, track: t.title, deezer_track_id: String(t.id)})),
-  }});
-  $('summary-status').textContent = 'Brouillon affiché · requête complète enregistrée dans make_summary/summary_request.json.';
+  $('play-summary').disabled = !session.voiceAvailable;
+  const words = (summaryText.match(/[\p{L}\p{N}'’-]+/gu) || []).length; // Read aloud, checkpoints included.
+  $('summary-status').textContent = (variant === 'story' ? 'Story publique' : 'Résumé pour vos amis Deezer')
+    + ' · ' + summaryData.checkpoints.length + ' étape(s) musicale(s) · ' + words + ' mots'
+    + (summaryData.personaName ? ' · voix de ' + summaryData.personaName : '')
+    + (summaryData.source === 'draft' ? ' · modèle de secours (Gemini indisponible ou hors contraintes)' : '')
+    + '. Enregistré dans make_summary/summary_result.json.';
 }
 
 $('create-playlist').onclick = async () => {
   if (!resolvedTracks.length) return;
   $('create-playlist').disabled = true; $('playlist-result').textContent = 'Création de la playlist…';
   try {
-    const title = 'Culture Guide · ' + EXAMPLE_NAME;
+    const title = window.livePlaylistTitle || 'Culture Guide · ' + EXAMPLE_NAME; // The live guide names playlists it creates.
     const data = await gql(CREATE_PLAYLIST_MUTATION, {title, trackIds: resolvedTracks.map(r => r.track.id)});
     const playlist = data.createPlaylist?.playlist;
     $('playlist-result').textContent = playlist?.id ? 'Playlist créée (ID ' + playlist.id + ').' : 'Réponse inattendue : ' + JSON.stringify(data);
@@ -562,6 +618,7 @@ $('create-playlist').onclick = async () => {
     $('playlist-result').textContent = 'La mutation a été refusée par Pipe. Vérifiez son nom exact dans le playground (introspection) et adaptez CREATE_PLAYLIST_MUTATION.';
   } finally {$('create-playlist').disabled = resolvedTracks.length === 0;}
 };
+$('summary-variant').onchange = () => { if (summaryData) $('summary-status').textContent = 'Variante changée : cliquez « Générer le résumé ».'; };
 $('generate-summary').onclick = () => generateSummary().catch(error => {
   fail(error);
   $('summary-status').textContent = 'Génération impossible (' + (error?.detail || error?.message || 'erreur') + ').';

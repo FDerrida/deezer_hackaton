@@ -2,7 +2,7 @@
 
 A local starter kit for building on the Deezer API: OAuth login, GraphQL queries through Pipe, and an optional in-browser audio player. Everything runs on `localhost:3000` in a single process.
 
-> Note: the Gradium voice models are **not** part of this repo — you bring them yourself (see "Adding voice with Gradium" below). This kit gives you the Deezer data + playback foundation to plug them into.
+> Note: a live, voice-driven Culture Guide (Gradium speech + Gemini) is built into the home page's Conversation section; you bring your own Gradium and Gemini keys (see "Adding voice with Gradium" below). This kit gives you the Deezer data + playback foundation to plug them into.
 
 ---
 
@@ -74,7 +74,6 @@ npm run sdk:install
 This installs `@deezer/sdk-player@8.8.6` and `@deezer/sdk-auth@3.0.2` locally; the server serves it at `/sdk-player.js`. Reload the page afterwards.
 
 ### 2.4 Verify
-
 ```sh
 python -m unittest discover -s tests -v   # Python tests, no network or credentials needed
 npm run test:playground                    # Playground tests (Node 22.18+)
@@ -158,7 +157,47 @@ The kit gives you: catalog search, artist/track/user data via GraphQL, real play
 
 ## 6. Adding voice with Gradium
 
-Gradium isn't wired into this repo, so you integrate it yourself. A pragmatic layout:
+### 6.1 Live Culture Guide (home page → Conversation)
+
+The home page is one flow: **Contexte musical** (pick songs that describe your taste) → **Conversation** (talk with the Culture Guide) → **Lecteur** (the songs it recommends) → **Créer la playlist Deezer**.
+
+In the Conversation section, press **🎙 Parler au Culture Guide**, then talk (or type). The guide shares cultural insight one step at a time, asks what you want to explore next, and recommends real songs fitted to your Contexte musical. Each recommendation appears as a card in the chat and plays in the Lecteur right after the guide talks about it (full track with Premium; 30-second preview otherwise; **⏭ Passer la musique** to talk sooner). Say "stop", "that's enough", "au revoir"… or press **Terminer & enregistrer** to finish: the discussion is saved and the recommendations are ready for **Créer la playlist Deezer**.
+
+```
+mic → AudioWorklet (24 kHz PCM) → Gradium STT WebSocket (short-lived token from /api/voice/token)
+    → semantic VAD says you stopped talking → /api/voice/reply (Gemini + liked_songs.json context)
+    → reply text + recommendation → Gradium TTS WebSocket (streamed, ~0.1 s to first sound)
+    → recommendation card (Pipe search with your login) → Deezer player → resolvedTracks → playlist
+```
+
+Setup: `GRADIUM_API_KEY` and `GEMINI_API_KEY` in `.env` (optional `GRADIUM_VOICE_ID`; `GEMINI_MODEL`, default `gemini-3.5-flash-lite`), `pip install -r requirements.txt`, restart. Full-track playback needs the Player SDK, `DEEZER_APP_ID`, a login and Premium.
+
+| File | Role |
+|---|---|
+| `public/guide-live.js` | The live conversation in the Conversation section, wired to app.js (context, cards, player, playlist) |
+| `public/voice-engine.js`, `public/talk-worklet.js` | Mic, STT turn-taking, streaming TTS, mic resampling |
+| `culture_guide.py` | Guide persona, structured turns (`say` / `play` / `end`), playlist export |
+| `deezer_catalog.py` | Public catalogue match (track id, link, preview) for each recommendation |
+| `voice.py`, `tls.py` | Gradium + Gemini calls (model fallback, timeouts), certifi-based TLS |
+| `app.py` | `/api/voice/start`, `/reply`, `/token`, `/speak`, `/finish` (CSRF-protected; keys stay server-side) |
+
+Tuning: `END_PROB` / `END_STEPS` in `voice-engine.js` control how quickly it decides you've finished talking. `/talk` now redirects to the Conversation section.
+
+### 6.2 Culture Guide → playlist JSON
+
+Every finished conversation is saved twice:
+
+- `discussions/<timestamp>-live.json`: the full discussion (turns with `say`, `play`, `text` including the `[play the music at that moment: Title — Artist]` marker) and `playlist.tracks` with Deezer ids, links and previews.
+- `examples/example_1/live_culture_guide_discussion.json`: the same conversation in the home page's format (`messages[].recommendations[]`), which the Conversation section shows after a reload.
+
+Other ways to run it:
+
+- **Terminal interview:** `python culture_guide.py --interactive` (type `bye`, or just say you're done).
+- **Simulated:** `python culture_guide.py` generates a discussion where Gemini also plays the listener, starting from "I have just discovered Here Comes The Sun…". Options: `--turns`, `--opening`, `--model`, `--out`.
+
+### 6.3 Building your own
+
+A pragmatic layout:
 
 ```
 gradio/ or gradium/        your voice module (client or small server)

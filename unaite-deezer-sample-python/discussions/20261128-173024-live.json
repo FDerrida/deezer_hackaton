@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "source": "live",
+  "created_at": "2026-11-28T16:30:24+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "opening": "yes I'm curious about Celine Dion I want a playlist about her",
+  "turns": [
+    {
+      "index": 0,
+      "speaker": "guide",
+      "say": "Hey there, welcome! What have you been listening to lately, or is there a particular artist you're curious about today?",
+      "play": [],
+      "text": "Hey there, welcome! What have you been listening to lately, or is there a particular artist you're curious about today?"
+    },
+    {
+      "index": 1,
+      "speaker": "listener",
+      "text": "yes I'm curious about Celine Dion I want a playlist about her"
+    },
+    {
+      "index": 2,
+      "speaker": "guide",
+      "say": "Celine Dion has one of the most powerful and enduring voices in pop history, going from a young sensation in Quebec to a global superstar with massive ballads. We can dive into her incredible 90s breakout era, her legendary Las Vegas residencies, or the stories behind her biggest hits. Which direction sounds best?",
+      "play": [
+        {
+          "title": "Pour que tu m'aimes encore",
+          "artist": "Celine Dion",
+          "reason": "A breathtaking French ballad that showcases the sheer emotional power of her voice.",
+          "deezer": null
+        }
+      ],
+      "text": "Celine Dion has one of the most powerful and enduring voices in pop history, going from a young sensation in Quebec to a global superstar with massive ballads. We can dive into her incredible 90s breakout era, her legendary Las Vegas residencies, or the stories behind her biggest hits. Which direction sounds best? [play the music at that moment: Pour que tu m'aimes encore — Celine Dion]"
+    },
+    {
+      "index": 3,
+      "speaker": "listener",
+      "text": "I just want to know that you go to great appearance"
+    },
+    {
+      "index": 4,
+      "speaker": "guide",
+      "say": "Her live performances are truly legendary, especially her groundbreaking Las Vegas residency A New Day..., which completely revolutionized how artists approach Vegas shows. Would you like to hear about how she trained for those massive stage productions, her iconic Eurovision win, or the stories behind her English crossover hits?",
+      "play": [],
+      "text": "Her live performances are truly legendary, especially her groundbreaking Las Vegas residency A New Day..., which completely revolutionized how artists approach Vegas shows. Would you like to hear about how she trained for those massive stage productions, her iconic Eurovision win, or the stories behind her English crossover hits?"
+    },
+    {
+      "index": 5,
+      "speaker": "listener",
+      "text": "end discussion here"
+    },
+    {
+      "index": 6,
+      "speaker": "guide",
+      "say": "It's been great chatting about Celine Dion's incredible journey with you. Enjoy exploring her music, and feel free to drop by whenever you want to dive into another artist!",
+      "play": [],
+      "text": "It's been great chatting about Celine Dion's incredible journey with you. Enjoy exploring her music, and feel free to drop by whenever you want to dive into another artist!"
+    }
+  ],
+  "playlist": {
+    "name": "Celine Dion: Legendary Voice",
+    "description": "A powerful collection celebrating the iconic balladry and unforgettable performances of Celine Dion.",
+    "tracks": [
+      {
+        "position": 1,
+        "title": "Pour que tu m'aimes encore",
+        "artist": "Celine Dion",
+        "reason": "A breathtaking French ballad that showcases the sheer emotional power of her voice.",
+        "deezer": null,
+        "turn": 2
+      }
+    ],
+    "deezer_track_ids": []
+  }
+}

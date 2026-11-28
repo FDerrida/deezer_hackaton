@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "source": "live",
+  "created_at": "2026-11-28T15:41:36+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "opening": "yes I am curious about Celine Dion",
+  "turns": [
+    {
+      "index": 0,
+      "speaker": "guide",
+      "say": "Hey there, I am your Culture Guide. What have you been listening to lately, or is there a specific artist you are curious about?",
+      "play": [],
+      "text": "Hey there, I am your Culture Guide. What have you been listening to lately, or is there a specific artist you are curious about?"
+    },
+    {
+      "index": 1,
+      "speaker": "listener",
+      "text": "yes I am curious about Celine Dion"
+    },
+    {
+      "index": 2,
+      "speaker": "guide",
+      "say": "Celine Dion has one of the most powerful and enduring voices in pop history, rising from a small town in Quebec to global superstardom. Would you like to dive into her early French-language hits, her massive 90s English breakthrough albums, or the story behind her iconic Las Vegas residencies?",
+      "play": [],
+      "text": "Celine Dion has one of the most powerful and enduring voices in pop history, rising from a small town in Quebec to global superstardom. Would you like to dive into her early French-language hits, her massive 90s English breakthrough albums, or the story behind her iconic Las Vegas residencies?"
+    },
+    {
+      "index": 3,
+      "speaker": "listener",
+      "text": "I prefer the latter so give me a playlist for for the latter please"
+    },
+    {
+      "index": 4,
+      "speaker": "guide",
+      "say": "Celine's 2003 \"A New Day...\" residency at Caesars Palace completely reinvented the Las Vegas strip, proving that pop superstars could anchor massive, long-term shows. If you want a taste of that era's grandeur, you should hear \"My Heart Will Go On\". Would you like to explore more about her record-breaking success or head back to her early French hits?",
+      "play": [
+        {
+          "title": "My Heart Will Go On",
+          "artist": "Celine Dion",
+          "reason": "A defining vocal masterpiece that became a staple of her legendary live performances."
+        }
+      ],
+      "text": "Celine's 2003 \"A New Day...\" residency at Caesars Palace completely reinvented the Las Vegas strip, proving that pop superstars could anchor massive, long-term shows. If you want a taste of that era's grandeur, you should hear \"My Heart Will Go On\". Would you like to explore more about her record-breaking success or head back to her early French hits? [play the music at that moment: My Heart Will Go On — Celine Dion]"
+    },
+    {
+      "index": 5,
+      "speaker": "listener",
+      "text": "yo I can't play the song"
+    },
+    {
+      "index": 6,
+      "speaker": "guide",
+      "say": "Ah, sorry about that glitch! You can usually tap the track directly in the player, but we can also just chat about her incredible stage production. Shall we dive deeper into how she put that massive Vegas show together?",
+      "play": [],
+      "text": "Ah, sorry about that glitch! You can usually tap the track directly in the player, but we can also just chat about her incredible stage production. Shall we dive deeper into how she put that massive Vegas show together?"
+    },
+    {
+      "index": 7,
+      "speaker": "listener",
+      "text": "nah I'm good just play the song"
+    },
+    {
+      "index": 8,
+      "speaker": "guide",
+      "say": "Let's try that again, here is her iconic ballad for you to enjoy right now.",
+      "play": [
+        {
+          "title": "My Heart Will Go On",
+          "artist": "Celine Dion",
+          "reason": "Her signature vocal masterpiece that defined an era."
+        }
+      ],
+      "text": "Let's try that again, here is her iconic ballad for you to enjoy right now. [play the music at that moment: My Heart Will Go On — Celine Dion]"
+    }
+  ],
+  "playlist": {
+    "name": "Vegas Nights with Celine",
+    "description": "Experience the grand theatrical magic of Celine Dion's iconic Las Vegas residency with her most legendary ballad.",
+    "tracks": [
+      {
+        "position": 1,
+        "title": "My Heart Will Go On",
+        "artist": "Celine Dion",
+        "reason": "A defining vocal masterpiece that became a staple of her legendary live performances.",
+        "turn": 4
+      }
+    ]
+  }
+}
