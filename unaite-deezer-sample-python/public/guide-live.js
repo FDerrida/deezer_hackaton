@@ -335,6 +335,28 @@
     }
   }
 
+  // "Create your guide": a free description becomes a new persona with a matching Gradium voice.
+  $('custom-guide-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const description = $('custom-guide').value.trim();
+    if (description.length < 3) return;
+    const button = $('custom-guide-create');
+    button.disabled = true;
+    $('custom-guide-status').textContent = 'Création du guide et choix de sa voix…';
+    try {
+      const {persona} = await (await rawPost('/api/persona/custom', {description})).json();
+      const voices = Object.entries(persona.voices || {}).map(([lang, name]) => name + ' (' + lang + ')').join(' · ');
+      $('custom-guide-status').textContent = '« ' + persona.name + ' » est prêt et sélectionné. Voix : ' + voices
+        + '. Appuyez sur « Parler au Culture Guide ».';
+      $('custom-guide').value = '';
+      if (typeof loadAgent === 'function') await loadAgent(); // Refresh the persona cards (app.js).
+    } catch (error) {
+      $('custom-guide-status').textContent = LIVE.errors[error.message] || 'Création impossible (' + error.message + ').';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $('live-start').addEventListener('click', () => start(false));
   $('live-continue').addEventListener('click', () => start(true));
   $('live-stop').addEventListener('click', finish);

@@ -285,7 +285,11 @@ async function loadAgent() {
       role.textContent = persona.mission || persona.role || '';
       const ideal = document.createElement('span'); ideal.className = 'persona-ideal';
       ideal.textContent = 'Idéal pour : ' + (persona.ideal_for || '—');
-      card.append(name, role, ideal);
+      const voices = Object.entries(persona.voices || {}).map(([lang, voice]) => voice + ' (' + lang + ')');
+      const voice = document.createElement('span'); voice.className = 'persona-ideal';
+      voice.textContent = voices.length ? 'Voix : ' + voices.slice(0, 3).join(' · ') : '';
+      if (persona.custom) name.textContent += ' ✦';
+      card.append(name, role, ideal, voice);
       card.onclick = () => selectPersona(key);
       personaCards.set(key, card);
       grid.append(card);

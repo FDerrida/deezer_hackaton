@@ -14,6 +14,7 @@ from tls import https_handler
 log = logging.getLogger('voice')
 GRADIUM_TOKEN_URL ='https://api.gradium.ai/api/api-keys/token'
 GRADIUM_TTS_URL = 'https://api.gradium.ai/api/speech/tts'
+GRADIUM_VOICES_URL = 'https://api.gradium.ai/api/voices/'
 DEFAULT_VOICE_ID = 'Bla6SbVMczYnOhfK'  # A Gradium flagship voice; override with GRADIUM_VOICE_ID.
 # Fast enough for spoken turns (~0.5s). The newest Flash models were overloaded (503/504) when tested.
 DEFAULT_MODEL = 'gemini-3.5-flash-lite'  # Override with GEMINI_MODEL.
@@ -67,7 +68,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 def gradium_transport(method, url, headers, body=None, limit=MAX_AUDIO):
     """Fixed Gradium destinations, no redirects, bounded reads and a timeout."""
-    if url not in (GRADIUM_TOKEN_URL, GRADIUM_TTS_URL):
+    if url not in (GRADIUM_TOKEN_URL, GRADIUM_TTS_URL) and not url.startswith(GRADIUM_VOICES_URL + '?'):
         raise VoiceError()
     data = json.dumps(body).encode() if body is not None else None
     req = Request(url, data=data, method=method, headers=headers)
@@ -181,6 +182,27 @@ class VoiceBackend:
         if not isinstance(token, str) or not token:
             raise VoiceError()
         return token
+
+    def catalog(self):
+        """Gradium's voice catalog (every language), fetched once per server run."""
+        if getattr(self, '_catalog', None) is None:
+            from urllib.parse import urlencode
+            voices, skip = [], 0
+            while skip < 3000:
+                url = GRADIUM_VOICES_URL + '?' + urlencode({'include_catalog': 'true', 'limit': 100, 'skip': skip})
+                status, raw = self.transport('GET', url, {'x-api-key': self.gradium_key}, limit=4 * 1024 * 1024)
+                try:
+                    page = json.loads(raw) if 200 <= status < 300 else None
+                except ValueError:
+                    page = None
+                if not isinstance(page, list):
+                    raise VoiceError()
+                voices += [v for v in page if isinstance(v, dict) and isinstance(v.get('uid'), str)]
+                if len(page) < 100:
+                    break
+                skip += 100
+            self._catalog = voices
+        return self._catalog
 
     def speak(self, text, voice_id=None):
         status, audio = self.transport('POST', GRADIUM_TTS_URL,

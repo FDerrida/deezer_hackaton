@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from media import fetch_media, valid_media
 from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
-from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build_guide_prompt, context_profile, save_export, to_home_format
+from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build_guide_prompt, design_persona, persona_voice, context_profile, save_export, to_home_format
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
@@ -333,7 +333,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if personas is None:
             return error('not_found', 404)
         listed = personas.get('personas') if isinstance(personas.get('personas'), dict) else {}
-        public = {key: {k: p.get(k) for k in ('name', 'role', 'mission', 'tone', 'style', 'ideal_for')}
+        public = {key: {k: p.get(k) for k in ('name', 'role', 'mission', 'tone', 'style', 'ideal_for', 'custom')}
+                         | {'voices': {lang: v.get('name', '') for lang, v in (p.get('voices') or {}).items() if isinstance(v, dict)}}
                   for key, p in listed.items() if isinstance(p, dict)}
         return jsonify(selected=personas.get('selected_persona') or '', personas=public)
 
@@ -356,6 +357,34 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             (agent_dir / 'AGENTS_config.json').write_text(json.dumps(config, indent=2, ensure_ascii=False) + '\n',
                                                           encoding='utf-8')
         return jsonify(selected=key)
+
+    @app.post('/api/persona/custom')
+    def create_persona():
+        """Create a guide from a free description, with a matching Gradium voice per language, and select it."""
+        body = request.get_json(silent=True)
+        description = body.get('description') if isinstance(body, dict) and set(body) == {'description'} else None
+        if not isinstance(description, str) or not 3 <= len(description.strip()) <= 500:
+            return error('invalid_request', 400)
+        personas = read_agent_json('AGENTS_personas.json')
+        if personas is None:
+            return error('not_found', 404)
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        try:
+            persona = design_persona(voice.llm, voice.model, description.strip(), voice.catalog())
+        except VoiceError:
+            return error('llm_failed', 502)
+        listed = personas.setdefault('personas', {})
+        slug = re.sub(r'[^a-z0-9]+', '_', persona['name'].lower()).strip('_')[:30] or 'guide'
+        key, n = 'custom_' + slug, 2
+        while key in listed:
+            key, n = f'custom_{slug}_{n}', n + 1
+        listed[key] = persona
+        personas['selected_persona'] = key
+        (agent_dir / 'AGENTS_personas.json').write_text(json.dumps(personas, indent=2, ensure_ascii=False) + '\n',
+                                                        encoding='utf-8')
+        return jsonify(selected=key, persona={k: persona[k] for k in ('name', 'role', 'mission', 'style', 'ideal_for')}
+                       | {'voices': {lang: v['name'] for lang, v in persona['voices'].items()}})
 
     @app.post('/api/summary')
     def save_summary():
@@ -648,6 +677,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if mode == 'guide':
             profile = deezer_profile(session) + context_profile(examples_dir / LIVE_EXAMPLE / 'liked_songs.json')
             system = build_guide_prompt(notes.strip(), profile, LANGUAGES[language], agent_persona(agent_dir))
+            voice_id = voice_id or persona_voice(agent_dir, language)  # Each persona has its own voice.
             cue = RESUME_CUE if resume else JOIN_CUE
         else:
             system = build_system_prompt(mode, notes.strip(), deezer_profile(session))

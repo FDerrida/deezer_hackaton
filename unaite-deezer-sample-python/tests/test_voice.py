@@ -374,6 +374,38 @@ class VoiceRouteTests(unittest.TestCase):
         self.assertIn('Persona for this conversation: DJ.', system)
         self.assertIn('Keep turns short.', system)
 
+    def test_persona_voice_is_used_for_the_conversation(self):
+        agent = self.write_agent('music_dj')
+        data = json.loads((agent / 'AGENTS_personas.json').read_text())
+        data['personas']['music_dj']['voices'] = {'en': {'voice_id': '_6Aslh2DxfmnRLmP', 'name': 'Russell'}}
+        (agent / 'AGENTS_personas.json').write_text(json.dumps(data), encoding='utf-8')
+        csrf = self.csrf()
+        self.assertEqual(self.client.get('/api/persona', base_url=ORIGIN).get_json()['personas']['music_dj']['voices'],
+                         {'en': 'Russell'})
+        self.post('/api/voice/start', {'mode': 'guide', 'language': 'en'}, csrf)
+        self.assertEqual(self.post('/api/voice/token', None, csrf).get_json()['voiceId'], '_6Aslh2DxfmnRLmP')
+        self.post('/api/voice/start', {'mode': 'guide', 'language': 'en', 'voiceId': 'MyOwnVoice'}, csrf)
+        self.assertEqual(self.post('/api/voice/token', None, csrf).get_json()['voiceId'], 'MyOwnVoice')  # Explicit wins.
+
+    def test_create_custom_persona(self):
+        from unittest.mock import patch
+        agent = self.write_agent('music_dj')
+        self.voice.llm, self.voice.model, self.voice.catalog = None, 'm', lambda: []
+        designed = {'name': 'Luna, the Latin Groove Guide', 'role': 'r', 'mission': 'm', 'tone': ['warm'], 'style': 's',
+                    'ideal_for': 'i', 'voices': {'es': {'voice_id': 'latina_es_1', 'name': 'Valeria'}},
+                    'custom': True, 'description': 'a Latina lady'}
+        csrf = self.csrf()
+        with patch('app.design_persona', return_value=dict(designed)) as design:
+            body = self.post('/api/persona/custom', {'description': 'a Latina lady who loves reggaeton'}, csrf).get_json()
+            self.post('/api/persona/custom', {'description': 'a Latina lady who loves reggaeton'}, csrf)
+        self.assertEqual(design.call_args[0][2], 'a Latina lady who loves reggaeton')
+        self.assertEqual(body['selected'], 'custom_luna_the_latin_groove_guide')
+        self.assertEqual(body['persona']['voices'], {'es': 'Valeria'})
+        saved = json.loads((agent / 'AGENTS_personas.json').read_text())
+        self.assertIn('custom_luna_the_latin_groove_guide_2', saved['personas'])  # Same name: never overwritten.
+        self.assertEqual(saved['selected_persona'], 'custom_luna_the_latin_groove_guide_2')
+        self.assertEqual(self.post('/api/persona/custom', {'description': 'x'}, csrf).status_code, 400)
+
     def test_summary_route_saves_request(self):
         (Path(self.directory.name) / 'examples' / 'example_1').mkdir(parents=True)
         csrf = self.csrf()

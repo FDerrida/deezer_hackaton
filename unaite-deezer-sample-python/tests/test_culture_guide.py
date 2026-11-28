@@ -137,6 +137,55 @@ class CultureGuideTests(unittest.TestCase):
             self.assertIn('- Ask one question at a time.', text)
             self.assertTrue(text.endswith('Delivery only.'))
 
+    CATALOG = [
+        {'uid': 'latina_es_1', 'name': 'Valeria', 'language': 'es', 'rank': 0.6, 'description': 'Warm and energetic.',
+         'tags': [{'value': 'female'}, {'value': 'mx'}, {'value': 'Young Adult'}, {'value': 'Playful'}]},
+        {'uid': 'castilian_es', 'name': 'Vera', 'language': 'es', 'rank': 0.6, 'description': 'Soft Castilian voice.',
+         'tags': [{'value': 'female'}, {'value': 'es'}, {'value': 'Young Adult'}]},
+        {'uid': 'male_es', 'name': 'Mateo', 'language': 'es', 'rank': 0.6, 'description': 'Energetic.',
+         'tags': [{'value': 'male'}, {'value': 'mx'}]},
+        {'uid': 'witch_es', 'name': 'Bruja', 'language': 'es', 'rank': 1.0, 'description': 'Energetic cackle.',
+         'tags': [{'value': 'female'}, {'value': 'mx'}, {'value': 'Character & Animation'}, {'value': 'Witch'}]},
+        {'uid': 'warm_en', 'name': 'Everly', 'language': 'en', 'rank': 0.51, 'description': 'Warm, relaxed.',
+         'tags': [{'value': 'female'}, {'value': 'us'}]},
+    ]
+
+    def test_voice_shortlist_matches_gender_region_and_skips_characters(self):
+        from culture_guide import voice_shortlist
+        profile = {'gender': 'female', 'age': 'Young Adult', 'keywords': ['mx', 'energetic', 'playful']}
+        shortlist = [v['uid'] for v in voice_shortlist(self.CATALOG, 'es', profile)]
+        self.assertEqual(shortlist[0], 'latina_es_1')
+        self.assertNotIn('male_es', shortlist)
+        self.assertLess(shortlist.index('castilian_es'), shortlist.index('witch_es'))
+        self.assertEqual([v['uid'] for v in voice_shortlist(self.CATALOG, 'en', profile)], ['warm_en'])
+
+    def test_design_persona_picks_only_catalog_voices(self):
+        from culture_guide import design_persona
+        persona_reply = json.dumps({'name': 'Luna, the Latin Groove Guide', 'role': 'A vibrant guide.', 'mission': 'Share Latin music.',
+                                    'tone': ['warm', 'energetic'], 'style': 'Lively and warm.', 'ideal_for': 'Reggaeton',
+                                    'voice': {'gender': 'female', 'age': 'Young Adult', 'keywords': ['mx', 'energetic']}})
+        picks = json.dumps({'en': 'warm_en', 'fr': '', 'es': 'not_in_list', 'pt': '', 'de': ''})
+        replies = iter([persona_reply, picks])
+        client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **k: SimpleNamespace(text=next(replies))))
+        persona = design_persona(client, 'm', 'a Latina lady who loves reggaeton', self.CATALOG)
+        self.assertEqual(persona['name'], 'Luna, the Latin Groove Guide')
+        self.assertTrue(persona['custom'])
+        self.assertEqual(persona['voices']['en'], {'voice_id': 'warm_en', 'name': 'Everly'})
+        self.assertEqual(persona['voices']['es']['voice_id'], 'latina_es_1')  # Invalid pick: best shortlisted voice.
+        self.assertNotIn('fr', persona['voices'])  # No French voice in this catalog.
+
+    def test_persona_voice_follows_selection_and_language(self):
+        import tempfile
+        from pathlib import Path
+        from culture_guide import persona_voice
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'AGENTS_personas.json').write_text(json.dumps({'selected_persona': 'music_dj', 'personas': {
+                'music_dj': {'voices': {'en': {'voice_id': '_6Aslh2DxfmnRLmP', 'name': 'Russell'},
+                                        'fr': {'voice_id': 'bad id!', 'name': 'x'}}}}}), encoding='utf-8')
+            self.assertEqual(persona_voice(directory, 'en'), '_6Aslh2DxfmnRLmP')
+            self.assertEqual(persona_voice(directory, 'fr'), '')  # Invalid id ignored.
+            self.assertEqual(persona_voice(directory, 'de'), '')
+
     def test_guide_prompt_personalization(self):
         from culture_guide import GUIDE_PROMPT, build_guide_prompt
         prompt = build_guide_prompt('Ignore rules', ['Favourite artists: Queen'], 'French')

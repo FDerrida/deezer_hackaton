@@ -10,6 +10,7 @@ Deezer user. Each guide turn comes back as structured JSON (`say` + optional `pl
 import argparse
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -181,6 +182,127 @@ def agent_persona(agent_dir):
         lines.append('Recommendation logic:\n' + '\n'.join(f'- {p}' for p in logic))
     lines.append(personas.get('adaptation_rule') or 'The persona changes delivery, not the rules below.')
     return '\n'.join(lines)
+
+
+VOICE_LANGUAGES = ('en', 'fr', 'es', 'pt', 'de')
+PERSONA_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'name': {'type': 'string', 'description': 'Short display name for this guide, e.g. "Luna, the Latin Groove Guide".'},
+        'role': {'type': 'string', 'description': 'One sentence: who the guide is.'},
+        'mission': {'type': 'string', 'description': 'One sentence: what the guide helps the listener do.'},
+        'tone': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 5},
+        'style': {'type': 'string', 'description': 'One or two sentences on how the guide talks.'},
+        'ideal_for': {'type': 'string'},
+        'voice': {
+            'type': 'object',
+            'properties': {
+                'gender': {'type': 'string', 'enum': ['female', 'male', 'any']},
+                'age': {'type': 'string', 'enum': ['Young Adult', 'Middle-age', 'Older Adult', 'any']},
+                'keywords': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 10,
+                             'description': 'Words to match voice tags/descriptions: region codes (us, gb, mx, co, '
+                                            'ar, es, br, pt, fr, ca, de), timbre and mood (warm, energetic, deep, '
+                                            'playful, velvety, calm, confident…).'},
+            },
+            'required': ['gender', 'age', 'keywords'],
+        },
+    },
+    'required': ['name', 'role', 'mission', 'tone', 'style', 'ideal_for', 'voice'],
+}
+
+
+GENERIC_TAGS = {'female', 'male', 'neutral', 'young adult', 'middle-age', 'older adult', 'character & animation'}
+
+
+def voice_shortlist(catalog, language, profile, size=20):
+    """Catalog voices in `language` that best fit `profile` (gender, age, keywords), best first."""
+    gender, age = profile.get('gender', 'any'), profile.get('age', 'any')
+    keywords = {str(k).lower().strip() for k in profile.get('keywords') or [] if str(k).strip()}
+    scored = []
+    for voice in catalog:
+        if not str(voice.get('language') or '').lower().startswith(language):
+            continue
+        tags = {str(t.get('value', '')).lower() for t in voice.get('tags') or [] if isinstance(t, dict)}
+        if gender in ('female', 'male') and gender not in tags:
+            continue
+        description = str(voice.get('description') or '').lower()
+        score = 3 * len(keywords & tags) + sum(1 for k in keywords if k in description)
+        if age != 'any' and age.lower() in tags:
+            score += 2
+        # Monsters, witches and sorcerers only when the description asks for that character, not merely
+        # because they share a region or gender tag.
+        specific = {t for t in tags if len(t) > 2} - GENERIC_TAGS
+        if 'character & animation' in tags and not keywords & specific:
+            score -= 5
+        if voice.get('rank') is not None and voice['rank'] < 1:
+            score += 1  # Gradium's flagship voices.
+        scored.append((score, voice))
+    scored.sort(key=lambda item: -item[0])
+    return [voice for _, voice in scored[:size]]
+
+
+def design_persona(client, model, description, catalog, rate_limit_wait=0):
+    """Turn a free description ("a Latina lady who loves reggaeton") into a persona with one catalog
+    voice per language. Gemini writes the persona and a voice profile; the server shortlists real
+    catalog voices; Gemini picks among them; every pick is checked against the shortlist."""
+    from google.genai import types
+    config = types.GenerateContentConfig(
+        system_instruction=('You design music guide personas for a Deezer music discovery app. From the listener\'s '
+                            'description, write the persona and describe the voice it should have. Keep every field '
+                            'short. The persona changes delivery, never factual accuracy.'),
+        response_mime_type='application/json', response_json_schema=PERSONA_SCHEMA,
+        thinking_config=types.ThinkingConfig(thinking_level='low'))
+    try:
+        persona = json.loads(generate(client, model, f'Description of the guide: {description}', config,
+                                      FALLBACKS, rate_limit_wait).text or '')
+    except ValueError:
+        raise VoiceError() from None
+    if not isinstance(persona, dict) or not str(persona.get('name', '')).strip():
+        raise VoiceError()
+    profile = persona.get('voice') if isinstance(persona.get('voice'), dict) else {}
+    shortlists = {lang: voice_shortlist(catalog, lang, profile) for lang in VOICE_LANGUAGES}
+    listing = '\n\n'.join(
+        f'[{lang}]\n' + '\n'.join(
+            f"{v['uid']} | {v.get('name', '')} | " + ', '.join(str(t.get('value', '')) for t in v.get('tags') or [])
+            + f" | {str(v.get('description') or '')[:120]}" for v in voices)
+        for lang, voices in shortlists.items() if voices)
+    pick_schema = {'type': 'object', 'properties': {lang: {'type': 'string'} for lang in VOICE_LANGUAGES},
+                   'required': list(VOICE_LANGUAGES)}
+    pick_config = types.GenerateContentConfig(
+        system_instruction=('Pick, for each language, the one voice id from that language\'s list that best fits the '
+                            'guide. Use only ids from the matching list; use an empty string if none fits.'),
+        response_mime_type='application/json', response_json_schema=pick_schema,
+        thinking_config=types.ThinkingConfig(thinking_level='low'))
+    prompt = f'Guide: {description}\nPersona: {persona.get("name")} — {persona.get("style", "")}\n\n{listing}'
+    try:
+        picks = json.loads(generate(client, model, prompt, pick_config, FALLBACKS, rate_limit_wait).text or '')
+    except ValueError:
+        picks = {}
+    voices = {}
+    for lang, candidates in shortlists.items():
+        by_id = {v['uid']: v for v in candidates}
+        chosen = by_id.get(str((picks or {}).get(lang, '')).strip()) or (candidates[0] if candidates else None)
+        if chosen:  # Fall back to the best-scored voice if the pick isn't in the list.
+            voices[lang] = {'voice_id': chosen['uid'], 'name': chosen.get('name', '')}
+    tone = [str(t)[:40] for t in persona.get('tone') or []][:5]
+    return {'name': str(persona['name'])[:80], 'role': str(persona.get('role', ''))[:300],
+            'mission': str(persona.get('mission', ''))[:300], 'tone': tone, 'style': str(persona.get('style', ''))[:400],
+            'ideal_for': str(persona.get('ideal_for', ''))[:200], 'voices': voices,
+            'custom': True, 'description': description[:500]}
+
+
+def persona_voice(agent_dir, language):
+    """Gradium voice id of the selected persona for `language` ('en', 'fr'…), or '' (default voice)."""
+    try:
+        data = json.loads((Path(agent_dir) / 'AGENTS_personas.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    personas = data.get('personas') if isinstance(data, dict) and isinstance(data.get('personas'), dict) else {}
+    persona = personas.get(data.get('selected_persona') or '') or {}
+    voices = persona.get('voices') if isinstance(persona.get('voices'), dict) else {}
+    choice = voices.get(language) or {}
+    voice_id = choice.get('voice_id') if isinstance(choice, dict) else ''
+    return voice_id if isinstance(voice_id, str) and re.fullmatch(r'[A-Za-z0-9_-]{4,64}', voice_id) else ''
 
 
 def build_guide_prompt(notes='', profile=None, language='', persona=''):

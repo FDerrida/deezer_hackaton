@@ -32,6 +32,11 @@
 <h2 id="agent-title">Agent · Culture Guide</h2>
 <p id="agent-status" role="status">Chargement des personas…</p>
 <div id="persona-list" class="persona-grid" aria-label="Personas de l'agent"></div>
+<form id="custom-guide-form" class="custom-guide">
+<label for="custom-guide">Créez votre guide : décrivez-le, sa voix est choisie pour lui</label>
+<div class="search"><input id="custom-guide" maxlength="500" placeholder="ex. une Latina pleine d'énergie qui adore le reggaeton et la salsa" autocomplete="off"><button id="custom-guide-create">Créer le guide</button></div>
+<p id="custom-guide-status" class="hint" role="status"></p>
+</form>
 <p class="hint">Fonctions de l'agent : personas configurables (ci-dessus), contexte musical (vos titres choisis), recommandations connectées à la conversation et actions « Écouter » directes, voix Gradium. Le persona choisi est enregistré dans deezer_music_agent/AGENTS_config.json et AGENTS_personas.json — le contexte de votre LLM.</p>
 </section>
 <section aria-labelledby="liked-title">
