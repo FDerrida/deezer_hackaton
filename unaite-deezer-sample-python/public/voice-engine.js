@@ -17,8 +17,6 @@
   const HOLD_UNFINISHED_MS = 2200; // Longer when the sentence trails off ("and...", "because...", "um").
   const UNFINISHED = /\b(and|but|or|so|because|like|then|with|the|a|an|to|of|um+|uh+|er+|hmm+|et|mais|ou|donc|parce|que|avec|le|la|les|un|une|de|euh+|y|pero|porque|con|el|und|aber|weil)[\s,.…-]*$/i;
   const STT_DELAY_FRAMES = 10; // 0.8 s of look-ahead (default ~1.3 s): words and commands arrive sooner.
-  // While music plays, only these count (so lyrics aren't taken as the listener's words).
-  const MUSIC_COMMANDS = /\b(stop|pause|skip|next|enough|arr[eê]te[rz]?|stoppe|suivante?|suffit|basta|halt)\b/i;
 
   function base64(bytes) {
     let binary = '';
@@ -111,14 +109,18 @@
           this.recent = [...(this.recent || []), message.text].slice(-4);
           const heard = this.recent.join(' ');
           this.onHeard(heard);
-          console.debug('[voice] heard during music:', message.text);
-          if (MUSIC_COMMANDS.test(heard) && this.onCommand) {
-            const command = this.onCommand;
+          if (!this.onCommand) return;
+          // The page decides: 'stop' (leave music mode), 'done' (handled, keep listening for commands),
+          // {listen: words} (a request to the guide: collect the rest of the sentence as a normal turn).
+          const result = this.onCommand(heard);
+          if (result === 'stop' || (result && result.listen !== undefined)) {
             this.onCommand = null;
             this.mode = 'listening';
             this.recent = [];
             this.clearWords();
-            command(heard);
+            if (result.listen) { this.words.push(result.listen); this.onPartial(this.transcript()); }
+          } else if (result === 'done') {
+            this.recent = []; // Don't run the same command twice.
           }
           return;
         }
@@ -196,7 +198,8 @@
       return known / words.length >= 0.6;
     }
 
-    // While music plays: listen only for stop/pause/skip, then call `onCommand(text)` once.
+    // While music plays: lyrics come through the mic too, so every recognised piece goes to
+    // `onCommand(recentText)`, which picks out real commands (see handleStt for its return values).
     listenForCommands(onCommand) {
       this.clearWords();
       this.recent = [];

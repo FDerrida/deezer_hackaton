@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from media import fetch_media, valid_media
 from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
-from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build_guide_prompt, design_persona, persona_voice, context_profile, save_export, to_home_format
+from culture_guide import EXTRACT_SECONDS, JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, place_highlight, build_guide_prompt, design_persona, persona_voice, context_profile, save_export, to_home_format
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from summary import label as summary_label, load_constraints, load_persona, playlist_from_conversation
 from summary import summarize as summarize_conversation
@@ -555,6 +555,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         with session.lock:
             return jsonify(authenticated=bool(session.access), csrf=session.csrf, appId=app_id,
                            sdkAvailable=sdk.is_file(), configured=bool(client_id), voiceAvailable=voice.available,
+                           extractSeconds=EXTRACT_SECONDS,
                            expiresAt=int(session.token_expires * 1000) if session.access else None)
 
     @app.post('/login')
@@ -697,6 +698,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                     pending.append({'speaker': 'listener', 'text': text, **({'hidden': True} if hidden else {})})
                     turn = voice.guide_reply(session.talk_system, pending)
                     resolve_tracks(turn['play'], catalog)  # Make the recommendation a playable Deezer track.
+                    for track in turn['play']:
+                        place_highlight(track)  # Where its "hottest extract" starts, checked against the duration.
                     pending.append(turn)
                     reply, play, end = turn['say'], turn['play'], turn.get('end', False)
                     playlist = turn.get('create_playlist')

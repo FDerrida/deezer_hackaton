@@ -55,6 +55,28 @@ class SpokenLengthTests(unittest.TestCase):
             self.assertIn(needle, GUIDE_PROMPT)
 
 
+class HighlightTests(unittest.TestCase):
+    def test_guess_is_kept_when_plausible(self):
+        from culture_guide import clean_track, place_highlight
+        track = clean_track({'title': 'Billie Jean', 'artist': 'Michael Jackson', 'reason': 'Groove.', 'highlight': 82})
+        self.assertEqual(place_highlight({**track, 'deezer': {'duration': 294}})['highlight'], 82)
+
+    def test_implausible_or_missing_guess_falls_back_to_thirty_percent(self):
+        from culture_guide import EXTRACT_SECONDS, place_highlight
+        base = {'title': 'x', 'artist': 'y', 'deezer': {'duration': 200}}
+        self.assertEqual(place_highlight({**base, 'highlight': 190})['highlight'], 60)  # Too close to the end.
+        self.assertEqual(place_highlight({**base, 'highlight': 20})['highlight'], 60)  # Too early: a verse.
+        self.assertEqual(place_highlight(dict(base))['highlight'], 60)
+        short = place_highlight({**base, 'deezer': {'duration': 50}})['highlight']
+        self.assertLessEqual(short, 50 - EXTRACT_SECONDS)
+
+    def test_no_duration_means_no_highlight(self):
+        from culture_guide import clean_track, place_highlight
+        track = clean_track({'title': 'x', 'artist': 'y', 'reason': '', 'highlight': 'soon'})
+        self.assertNotIn('highlight', track)
+        self.assertNotIn('highlight', place_highlight({**track, 'highlight': 40, 'deezer': None}))
+
+
 class CultureGuideTests(unittest.TestCase):
     def run_three_turns(self, **overrides):
         from culture_guide import DEFAULT_OPENING, run_discussion

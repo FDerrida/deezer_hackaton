@@ -100,8 +100,11 @@ GUIDE_SCHEMA = {
                     'title': {'type': 'string'},
                     'artist': {'type': 'string'},
                     'reason': {'type': 'string', 'description': 'One short sentence: why this song, now.'},
+                    'highlight': {'type': 'integer', 'description': (
+                        'Second in the original studio recording where its best-known part starts (the chorus, '
+                        'hook or drop the song is famous for). 0 if unsure.')},
                 },
-                'required': ['title', 'artist', 'reason'],
+                'required': ['title', 'artist', 'reason', 'highlight'],
             },
         },
         'end': {'type': 'boolean', 'description': 'True when the listener wants to end the conversation.'},
@@ -176,7 +179,30 @@ def clean_track(item):
     if not isinstance(item, dict):
         return None
     track = {k: str(item.get(k, '')).strip() for k in ('title', 'artist', 'reason')}
+    highlight = item.get('highlight')
+    if isinstance(highlight, (int, float)) and not isinstance(highlight, bool) and 0 < highlight < 1200:
+        track['highlight'] = int(highlight)
     return track if track['title'] and track['artist'] else None
+
+
+EXTRACT_SECONDS = 45  # How long the "hottest extract" of a full track plays before the guide carries on.
+
+
+def place_highlight(track):
+    """Set `highlight` (seconds) to where the song's best-known part starts, checked against the real
+    Deezer duration. Gemini's timestamps are rough (live tests put Billie Jean's chorus at 0:29 instead
+    of ~1:22), so a guess is kept only in the usual first-chorus window (20–45% of the song); otherwise
+    30% in, where a first chorus usually lands (Billie Jean 1:28, Beat It 1:17)."""
+    duration = ((track.get('deezer') or {}).get('duration')) or 0
+    if not isinstance(duration, (int, float)) or duration <= 0:
+        track.pop('highlight', None)
+        return track
+    guess = track.get('highlight') or 0
+    latest = max(0, duration - EXTRACT_SECONDS)  # The extract must fit before the end.
+    if not (0.2 * duration <= guess <= 0.45 * duration and guess <= latest):
+        guess = min(latest, round(duration * 0.3))
+    track['highlight'] = int(guess)
+    return track
 
 
 def agent_persona(agent_dir):

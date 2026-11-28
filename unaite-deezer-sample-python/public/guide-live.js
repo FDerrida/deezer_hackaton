@@ -87,6 +87,7 @@
   function pause() {
     if (!LIVE.active || LIVE.paused) return;
     LIVE.paused = true;
+    LIVE.requesting = false;
     cancelContinue();
     if (LIVE.busy) LIVE.interrupted = true;
     LIVE.engine.stopSpeaking();
@@ -140,10 +141,33 @@
 
   // ---- Recommendations: the home page's cards, catalogue search and player ----
 
-  // A song playing inside the conversation. It finishes as 'ended' (played out) or 'stopped' — by voice
-  // ("stop", "pause", "skip"…), the ⏭ button or the Lecteur's Pause — and stops the audio at once.
-  function musicSession(stopAudio, setup) {
-    let finished = false, cleanups = [];
+  // ---- Talking while a song plays ----
+  // The mic hears the lyrics too, so only these count as commands (checked on the last few recognised
+  // pieces), plus requests that start with the wake word "Guide…" ("Guide, who produced this?").
+  const COMMANDS = [
+    ['restart', /\b(from the (beginning|start|top)|start (it )?over|restart|play it all|depuis le d[ée]but|du d[ée]but|recommence|en entier|desde el principio|von vorne|von anfang)\b/i],
+    ['highlight', /\b(best part|the (chorus|hook|drop)|refrain|meilleur (passage|moment)|estribillo)\b/i],
+    ['louder', /\b(louder|turn it up|volume up|plus fort|monte[rz]? le son|m[aá]s alto|lauter)\b/i],
+    ['quieter', /\b(quieter|softer|turn it down|volume down|moins fort|baisse[rz]? le son|m[aá]s bajo|leiser)\b/i],
+    ['skip', /\b(skip|next( song| one)?|suivante?|siguiente|n[aä]chste[rns]?)\b/i],
+    ['stop', /\b(stop|pause|enough|arr[eê]te[rz]?|stoppe|suffit|basta|halt)\b/i],
+  ];
+  const WAKE = /\b(?:hey |ok |dis |oye )?(?:culture )?gu(?:[iy]de|ía|ia)(?!\p{L})[\s,.!?:]*(.*)$/iu;
+  const COMMAND_TEXT = {
+    restart: 'depuis le début', highlight: 'meilleur passage', louder: 'plus fort', quieter: 'moins fort',
+  };
+
+  // Music is turned down while the mic listens, so the listener's voice isn't drowned out, and further
+  // while they make a request to the guide.
+  const DUCK = 0.35, REQUEST_DUCK = 0.12;
+  const sliderVolume = () => Math.min(1, Math.max(0, Number($('volume').value) || 0.2));
+  const extractSeconds = () => Number(session?.extractSeconds) || 45;
+
+  // A song playing inside the conversation. `control` = {restart, highlight, setVolume(level)} for this
+  // audio. It finishes as 'ended' (played out), 'stopped' (voice "stop", the Lecteur's Pause, Pause),
+  // 'skipped' (voice "next", ⏭) or 'request' (the listener asked the guide something) and stops the audio.
+  function musicSession(stopAudio, setup, control) {
+    let finished = false, cleanups = [], duck = DUCK;
     const engine = LIVE.engine, previousMode = engine ? engine.mode : null;
     return new Promise(resolve => {
       const finish = reason => {
@@ -151,39 +175,86 @@
         finished = true;
         cleanups.forEach(cleanup => cleanup());
         stopAudio();
-        LIVE.skipMusic = null;
+        LIVE.skipMusic = LIVE.endMusic = LIVE.musicControl = null;
         $('live-skip').hidden = true;
         // Nobody said a command: go back to how the engine was listening (never back into barge-in).
         if (engine && engine.mode === 'commands') engine.mode = previousMode === 'bargein' ? 'listening' : previousMode;
         resolve(reason);
       };
+      const volume = () => control.setVolume(sliderVolume() * duck);
       LIVE.skipMusic = () => finish('skipped');
+      LIVE.endMusic = finish;
+      LIVE.musicControl = control;
       $('live-skip').hidden = false;
       const onPause = () => finish('stopped');
       $('pause').addEventListener('click', onPause);
       cleanups.push(() => $('pause').removeEventListener('click', onPause));
-      // "next"/"skip" moves on to the next song of a list; "stop"/"pause" ends the music and resumes talking.
-      if (engine && engine.running) engine.listenForCommands(text => finish(SKIP_WORDS.test(text) ? 'skipped' : 'stopped'));
+      const onSlider = () => volume();
+      $('volume').addEventListener('input', onSlider);
+      cleanups.push(() => $('volume').removeEventListener('input', onSlider));
+      if (engine && engine.running) engine.listenForCommands(heard => {
+        const command = COMMANDS.find(([, pattern]) => pattern.test(heard));
+        if (command) {
+          const [name] = command;
+          if (name === 'stop' || name === 'skip') { finish(name === 'skip' ? 'skipped' : 'stopped'); return 'stop'; }
+          if (name === 'louder' || name === 'quieter') {
+            $('volume').value = String(Math.min(1, Math.max(0.05, sliderVolume() + (name === 'louder' ? 0.15 : -0.15))));
+            volume();
+          } else if (!control[name]()) {
+            state(name === 'restart'
+              ? 'Pour écouter depuis le début, connectez-vous à Deezer (Premium) : seul l’extrait est disponible.'
+              : 'Pas de meilleur passage connu pour ce titre.', 'music');
+            return 'done';
+          }
+          state((LIVE.music || '♪') + ' · ' + COMMAND_TEXT[name] + ' ✓', 'music');
+          return 'done';
+        }
+        const wake = heard.match(WAKE);
+        if (wake) {
+          // A request to the guide: the song keeps playing quietly until the sentence is complete.
+          LIVE.requesting = true;
+          duck = REQUEST_DUCK; volume();
+          state('Je vous écoute…', 'listening');
+          return {listen: wake[1] || ''};
+        }
+        return null;
+      });
       setup(finish, cleanup => cleanups.push(cleanup));
     });
   }
 
-  const SKIP_WORDS = /\b(skip|next|suivante?|suivant)\b/i;
-
-  // Music is turned down while the mic listens for "stop", so the listener's voice isn't drowned out.
-  const DUCK = 0.35;
-  const sliderVolume = () => Math.min(1, Math.max(0, Number($('volume').value) || 0.2));
-
-  function playFullTrack(isCurrent) {
-    if (player) player.setVolume(sliderVolume() * DUCK);
+  // Full track through the Deezer player. With `from` (seconds), it starts at the song's best-known part
+  // and plays an extract of extractSeconds(); "from the beginning" plays the whole song instead.
+  function playFullTrack(isCurrent, from) {
+    let extractFrom = from > 0 ? from : null, seeked = extractFrom === null;
+    const control = {
+      setVolume: level => { if (player) player.setVolume(level); },
+      restart: () => { extractFrom = null; seeked = true; if (player) player.seek(0); return true; },
+      highlight: () => {
+        if (!(from > 0) || !player) return false;
+        extractFrom = from; seeked = true; player.seek(from); return true;
+      },
+    };
+    control.setVolume(sliderVolume() * DUCK);
     return musicSession(() => { if (player) { player.pause(); player.setVolume(sliderVolume()); } }, (finish, onCleanup) => {
-      let stalled = 0, last = -1, seenPlaying = false;
+      let stalled = 0, last = -1, seenPlaying = false, fading = false;
       const timer = setInterval(() => {
         const position = Number($('progress').value) || 0, duration = Number($('progress').max) || 0;
+        if (!seeked && duration > 1) { seeked = true; try { player.seek(extractFrom); } catch { extractFrom = null; } } // Once playback has started.
         stalled = position === last ? stalled + 1 : 0;
         last = position;
         if (duration > 1 && position >= duration - 1) finish('ended');
         else if (stalled > 20 || !isCurrent()) finish('ended'); // 10 s without progress: move on.
+        else if (extractFrom !== null && seeked && position >= extractFrom + extractSeconds() && !fading) {
+          fading = true; // End of the extract: fade out over ~1.5 s, then the guide carries on.
+          let level = sliderVolume() * DUCK;
+          const fade = setInterval(() => {
+            level *= 0.6;
+            control.setVolume(level);
+            if (level < 0.01) { clearInterval(fade); finish('ended'); }
+          }, 150);
+          onCleanup(() => clearInterval(fade));
+        }
       }, 500);
       // The player reports its state in #playback-status: react to a pause or the end immediately.
       const observer = new MutationObserver(() => {
@@ -194,17 +265,23 @@
       });
       observer.observe($('playback-status'), {childList: true, characterData: true, subtree: true});
       onCleanup(() => { clearInterval(timer); observer.disconnect(); });
-    });
+    }, control);
   }
 
+  // Deezer's 30-second preview: Deezer picks it around the song's best-known part already.
   function playPreview(url) {
     const audio = new Audio(url);
-    audio.volume = sliderVolume() * DUCK; // Previews follow the Lecteur's volume slider (they used to play at 100%).
+    const control = {
+      setVolume: level => { audio.volume = Math.min(1, Math.max(0, level)); },
+      restart: () => false, // Only the full track (Deezer login + Premium) can start from the beginning.
+      highlight: () => { audio.currentTime = 0; return true; },
+    };
+    control.setVolume(sliderVolume() * DUCK); // Previews follow the Lecteur's volume slider.
     return musicSession(() => audio.pause(), finish => {
       audio.onended = () => finish('ended');
       audio.onerror = () => finish('ended');
       audio.play().catch(() => finish('ended'));
-    });
+    }, control);
   }
 
   // One recommendation: a card in the chat, matched on Deezer, playable with the page's player.
@@ -214,7 +291,7 @@
     recCards.push({card: item.card, rec});
     $('chat').append(item.card);
     updateFitTags();
-    const entry = {rec, item, track: null, preview: play.deezer?.preview || ''};
+    const entry = {rec, item, track: null, preview: play.deezer?.preview || '', highlight: Number(play.highlight) || 0};
     if (session.authenticated) {
       try {
         const found = await resolveOnDeezer(rec);
@@ -229,8 +306,17 @@
       } catch { /* Fall back to the public catalogue match below. */ }
     }
     if (entry.track && entry.playable) {
-      item.button.textContent = 'Écouter'; item.button.disabled = false;
+      // Two ways to listen: the hottest extract (the default after the guide talks), or the whole song.
+      item.button.textContent = entry.highlight ? '▶ Meilleur passage' : '▶ Écouter';
+      item.button.disabled = false;
       item.button.onclick = () => playRecommendation(entry);
+      if (entry.highlight) {
+        const full = document.createElement('button');
+        full.className = 'secondary'; full.textContent = '⏮ Depuis le début';
+        full.title = 'Écouter le titre en entier';
+        full.onclick = () => playRecommendation(entry, {fromStart: true});
+        item.card.append(full);
+      }
     } else if (entry.preview) {
       item.button.textContent = 'Extrait 30 s'; item.button.disabled = false;
       item.button.onclick = () => playRecommendation(entry);
@@ -240,15 +326,15 @@
     return entry;
   }
 
-  // Resolves 'ended', 'stopped', or false if nothing could play.
-  async function playRecommendation(entry) {
+  // Resolves 'ended', 'stopped', 'skipped', 'request', or false if nothing could play.
+  async function playRecommendation(entry, {fromStart = false} = {}) {
     if (LIVE.skipMusic) LIVE.skipMusic(); // One song at a time.
     if (entry.track && entry.playable) {
       await selectTrack(entry.track);
       if (player && selectedTrack === entry.track) {
         $('progress').value = 0; $('progress').max = 1; // Don't mistake the previous track's end for this one's.
         player.play();
-        return playFullTrack(() => selectedTrack === entry.track);
+        return playFullTrack(() => selectedTrack === entry.track, fromStart ? 0 : entry.highlight);
       }
     }
     if (entry.preview) return playPreview(entry.preview);
@@ -325,6 +411,7 @@
           state(LIVE.music + ' · dites « stop » pour reprendre, « suivant » pour passer.', 'music');
           const how = await playRecommendation(entry);
           LIVE.music = null;
+          if (how === 'request') { afterMusic = null; break; } // The listener's own request goes next.
           if (how) afterMusic = how === 'skipped' ? 'stopped' : how;
           if (how === 'stopped') break;
         }
@@ -345,7 +432,7 @@
         const typed = LIVE.pendingText;
         LIVE.pendingText = null;
         if (typed) setTimeout(() => turn('/api/voice/reply', {text: typed}), 0);
-        else if (afterMusic && !LIVE.interrupted) continueAfterMusic(afterMusic);
+        else if (afterMusic && !LIVE.interrupted && !LIVE.requesting) continueAfterMusic(afterMusic);
       }
     }
   }
@@ -372,7 +459,10 @@
       onHeard: text => { if (LIVE.music) state(LIVE.music + ' · entendu : « ' + text.slice(-60) + ' »', 'music'); },
       onUtterance: text => {
         cancelContinue(); clearPartial(); bubble('user', text);
-        if (LIVE.busy) LIVE.pendingText = text; // Said while the guide was busy: answered right after.
+        const request = LIVE.requesting && LIVE.endMusic;
+        LIVE.requesting = false;
+        if (request) { LIVE.pendingText = text; LIVE.endMusic('request'); } // "Guide, …" during a song.
+        else if (LIVE.busy) LIVE.pendingText = text; // Said while the guide was busy: answered right after.
         else turn('/api/voice/reply', {text});
       },
       onError: () => { reconnectMic(); }, // A dropped connection doesn't end the conversation.
@@ -397,6 +487,7 @@
   function stopEngine() {
     LIVE.active = false;
     LIVE.paused = false;
+    LIVE.requesting = false;
     LIVE.interruptNow = null;
     cancelContinue();
     if (LIVE.skipMusic) LIVE.skipMusic();
