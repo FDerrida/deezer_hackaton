@@ -44,7 +44,10 @@ listener hasn't mentioned. Never recommend the same song twice.
 
 If the listener has only just joined, greet them in one sentence and ask what they've been listening to or \
 which artist they're curious about.
-When the listener says goodbye, wrap up warmly in one or two sentences and don't ask another question."""
+When the listener wants to stop, in any words or language ("bye", "that's enough", "end the call", "stop", \
+"that's all for today", "I have to go"…), set `end` to true, wrap up warmly in one or two sentences, don't ask \
+another question and leave `play` empty. Otherwise `end` is false. Don't end just because they pause or say thanks \
+mid-conversation."""
 JOIN_CUE = '(The listener just opened the Culture Guide. Greet them.)'
 
 LISTENER_PROMPT = """You are role-playing a Deezer user chatting with the app's Culture Guide about music. \
@@ -75,8 +78,9 @@ GUIDE_SCHEMA = {
                 'required': ['title', 'artist', 'reason'],
             },
         },
+        'end': {'type': 'boolean', 'description': 'True when the listener wants to end the conversation.'},
     },
-    'required': ['say', 'play'],
+    'required': ['say', 'play', 'end'],
 }
 
 PLAYLIST_SCHEMA = {
@@ -151,8 +155,9 @@ def guide_turn(client, model, turns, system=GUIDE_PROMPT, rate_limit_wait=RATE_L
     say = str(data.get('say', '')).strip() if isinstance(data, dict) else ''
     if not say:
         raise VoiceError()
-    plays = [t for t in map(clean_track, data.get('play') or []) if t][:1]
-    return {'speaker': 'guide', 'say': say, 'play': plays}
+    end = data.get('end') is True
+    plays = [] if end else [t for t in map(clean_track, data.get('play') or []) if t][:1]
+    return {'speaker': 'guide', 'say': say, 'play': plays, **({'end': True} if end else {})}
 
 
 def listener_turn(client, model, turns, last=False):
@@ -350,11 +355,11 @@ def interview(client, model, show, read=input, resolve=None):
         except (EOFError, KeyboardInterrupt):
             text = ''
         print()
-        goodbye = not text or text.casefold().strip('!. ') in ('bye', 'quit', 'exit', 'goodbye')
+        quit_words = not text or text.casefold().strip('!. ') in ('bye', 'quit', 'exit', 'goodbye')
         turns.append({'speaker': 'listener', 'text': text or 'Thanks, bye!'})
         turns.append(guide_turn(client, model, turns))
         show(turns[-1])
-        if goodbye:
+        if quit_words or turns[-1].get('end'):  # The guide also ends when you say so in your own words.
             return export(client, model, turns, source='live', resolve=resolve)
 
 

@@ -239,14 +239,14 @@ class VoiceRouteTests(unittest.TestCase):
         self.assertEqual(self.post('/api/voice/reply', {'text': 'hi'}, csrf).get_json()['error'], 'voice_not_started')
         start = self.post('/api/voice/start', {'mode': 'interview', 'notes': 'I play guitar', 'language': 'fr',
                                                'voiceId': 'Voice_1'}, csrf)
-        self.assertEqual(start.get_json(), {'reply': 'reply 1', 'play': []})
+        self.assertEqual(start.get_json(), {'reply': 'reply 1', 'play': [], 'end': False})
         system, history = self.voice.replies[0]
         self.assertIn('I play guitar', system)
         self.assertIn('Converse in French.', system)
         self.assertEqual(history[0][0], 'user')
         self.assertIn('not logged in', self.voice.tool_result)
         self.assertEqual(self.pipe_calls, [])  # No Deezer session, so nothing reached Pipe.
-        self.assertEqual(self.post('/api/voice/reply', {'text': 'Tell me more'}, csrf).get_json(), {'reply': 'reply 2', 'play': []})
+        self.assertEqual(self.post('/api/voice/reply', {'text': 'Tell me more'}, csrf).get_json(), {'reply': 'reply 2', 'play': [], 'end': False})
         _, history = self.voice.replies[1]
         self.assertEqual([turn[0] for turn in history], ['user', 'model', 'user'])
         self.assertEqual(history[-1], ('user', 'Tell me more'))
@@ -258,7 +258,7 @@ class VoiceRouteTests(unittest.TestCase):
     def test_culture_guide_conversation_saves_playlist_json(self):
         csrf = self.csrf()
         start = self.post('/api/voice/start', {'mode': 'guide', 'notes': 'I love the Beatles'}, csrf)
-        self.assertEqual(start.get_json(), {'reply': 'guide 1', 'play': []})
+        self.assertEqual(start.get_json(), {'reply': 'guide 1', 'play': [], 'end': False})
         system, turns = self.voice.guide_calls[0]
         self.assertIn('Culture Guide', system)
         self.assertIn('I love the Beatles', system)
@@ -320,6 +320,14 @@ class VoiceRouteTests(unittest.TestCase):
         response = self.client.get('/examples/example_1/beatles_culture_guide_discussion', base_url=ORIGIN)
         self.assertEqual((response.status_code, response.get_json()), (200, {'title': 'Discovering The Beatles'}))
         self.assertEqual(self.client.get('/examples/example_1/missing', base_url=ORIGIN).status_code, 404)
+
+    def test_reply_passes_guide_end_signal(self):
+        csrf = self.csrf()
+        self.post('/api/voice/start', {'mode': 'guide'}, csrf)
+        self.voice.guide_reply = lambda system, turns: {'speaker': 'guide', 'say': 'Bye!', 'play': [], 'end': True}
+        self.assertEqual(self.post('/api/voice/reply', {'text': 'end the call'}, csrf).get_json(),
+                         {'reply': 'Bye!', 'play': [], 'end': True})
+        self.assertEqual(self.post('/api/voice/finish', None, csrf).status_code, 200)  # The page then saves.
 
     def test_finish_refuses_non_guide_modes(self):
         csrf = self.csrf()

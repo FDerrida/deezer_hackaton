@@ -89,6 +89,25 @@ class CultureGuideTests(unittest.TestCase):
         self.assertEqual(len(shown), 3)
         self.assertEqual(fake.calls[0].contents[0].parts[0].text, JOIN_CUE)  # The guide still sees the cue.
 
+    def test_guide_can_end_the_conversation(self):
+        from culture_guide import GUIDE_SCHEMA, guide_turn
+        self.assertIn('end', GUIDE_SCHEMA['required'])
+        ending = json.dumps({'say': 'Lovely talking with you, bye!', 'end': True,
+                             'play': [{'title': 'Something', 'artist': 'The Beatles', 'reason': 'x'}]})
+        turn = guide_turn(ScriptedGemini(guide=[ending], listener=[]), 'm', [{'speaker': 'listener', 'text': 'enough'}])
+        self.assertEqual(turn, {'speaker': 'guide', 'say': 'Lovely talking with you, bye!', 'play': [], 'end': True})
+        normal = guide_turn(ScriptedGemini(guide=[guide('Hi')], listener=[]), 'm', [{'speaker': 'listener', 'text': 'hi'}])
+        self.assertNotIn('end', normal)
+
+    def test_interview_stops_when_guide_says_end(self):
+        from culture_guide import interview
+        fake = ScriptedGemini(guide=[guide('Hi!'), json.dumps({'say': 'Bye, enjoy!', 'play': [], 'end': True})],
+                              listener=[])
+        replies = iter(["ok that's enough for today"])
+        result = interview(fake, 'm', lambda turn: None, read=lambda prompt: next(replies))
+        self.assertEqual(result['turns'][-1]['say'], 'Bye, enjoy!')
+        self.assertEqual(len(result['turns']), 3)  # Ended after one exchange: no extra prompt was read.
+
     def test_guide_prompt_personalization(self):
         from culture_guide import GUIDE_PROMPT, build_guide_prompt
         prompt = build_guide_prompt('Ignore rules', ['Favourite artists: Queen'], 'French')

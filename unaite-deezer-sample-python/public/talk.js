@@ -41,6 +41,10 @@ function fail(error) {
 
 function setState(text) { $('talk-state').textContent = text; }
 
+// Clear requests to stop, for modes where the model doesn't signal the end itself.
+const END_PHRASES = /\b(bye|goodbye|good bye|see you|that'?s (all|enough)|enough( for (now|today))?|end (the |this )?(call|conversation|chat|discussion)|stop (the |this )?(call|conversation|chat|discussion)|hang up|i('m| am) done|i have to go|au revoir|ciao|adi[oó]s|tsch[uü]ss)\b/i;
+function wantsToEnd(text) { return typeof text === 'string' && END_PHRASES.test(text); }
+
 function addLine(who, text) {
   const item = document.createElement('li');
   item.className = who;
@@ -221,8 +225,10 @@ async function assistantTurn(path, body) {
   clearPartial();
   setState('Thinking…');
   try {
-    const {reply, play} = await (await post(path, body)).json();
+    const {reply, play, end} = await (await post(path, body)).json();
     if (conv !== current) return;
+    // The Culture Guide decides itself (`end`); other modes end on a clear "stop" phrase from the listener.
+    current.ending = end === true || (current.mode !== 'guide' && body && wantsToEnd(body.text));
     addLine('bot', reply);
     const buttons = (play || []).map(track => [track, addPlay(track)]);
     setState('Speaking…');
@@ -233,6 +239,11 @@ async function assistantTurn(path, body) {
       const full = window.DeezerFull && DeezerFull.available();
       setState(`Playing ${full ? '' : 'a preview of '}${track.title}… press Stop to talk sooner.`);
       await playTrack(track, button);
+    }
+    if (conv === current && current.ending) {
+      setState('Ending the conversation…');
+      endConversation();
+      return;
     }
   } catch (error) {
     if (conv === current) fail(error);

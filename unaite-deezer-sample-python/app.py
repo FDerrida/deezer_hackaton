@@ -526,15 +526,15 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                     turn = voice.guide_reply(session.talk_system, pending)
                     resolve_tracks(turn['play'], catalog)  # Make the recommendation a playable Deezer track.
                     pending.append(turn)
-                    reply, play = turn['say'], turn['play']
+                    reply, play, end = turn['say'], turn['play'], turn.get('end', False)
                 else:
-                    reply, play = voice.reply(session.talk_system, pending, text, search_tool(session)), []
+                    reply, play, end = voice.reply(session.talk_system, pending, text, search_tool(session)), [], False
             except VoiceError:
                 return error('llm_failed', 502)
             if not active(session):
                 return error('forbidden', 403)
             session.talk_messages = pending
-            return jsonify(reply=reply, play=play)
+            return jsonify(reply=reply, play=play, end=end)
         finally:
             session.talk_lock.release()
 
