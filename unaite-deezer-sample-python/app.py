@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from media import fetch_media, valid_media
 from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
-from culture_guide import JOIN_CUE, build_guide_prompt, save_export
+from culture_guide import JOIN_CUE, build_guide_prompt, context_profile, save_export, to_home_format
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
@@ -34,6 +34,7 @@ log = logging.getLogger('app')
 MAX_NOTES = 1500
 MAX_UTTERANCE = 2000
 MAX_TALK_MESSAGES = 120
+LIVE_EXAMPLE = 'example_1'  # The home page's example folder that /talk reads context from and writes to.
 LANGUAGES = {'en': 'English', 'fr': 'French', 'es': 'Spanish', 'pt': 'Portuguese', 'de': 'German'}
 VOICE_ID = re.compile(r'[A-Za-z0-9_-]{4,64}')
 # Best-effort personalization. These field names are guesses at the Pipe schema: any query that
@@ -156,6 +157,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     sessions = {}
     guard = threading.RLock()
     sdk = root / 'node_modules/@deezer/sdk-player/build/umd/index.js'
+    # Example data (pre-written discussion, chosen musical context) lives next to app.py.
+    examples_dir = root / 'examples'
     if voice is None:
         voice = VoiceBackend(settings.get('GRADIUM_API_KEY', '').strip(),
                              settings.get('GRADIUM_VOICE_ID', '').strip(),
@@ -302,6 +305,45 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     @app.get('/playground.css')
     def playground_css():
         return send_file(root / 'public/playground.css', mimetype='text/css')
+
+    @app.get('/examples/<path:name>')
+    def example(name):
+        parts = name.split('/')
+        if len(parts) != 2 or not all(re.fullmatch(r'[a-z0-9_-]+', part) for part in parts):
+            return error('invalid_request', 400)
+        path = examples_dir / parts[0] / f'{parts[1]}.json'
+        if not path.is_file():
+            return error('not_found', 404)
+        return send_file(path)
+
+    @app.post('/api/context')
+    def save_context():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) - {'example', 'tracks'}:
+            return error('invalid_request', 400)
+        name, tracks = body.get('example'), body.get('tracks')
+        if (not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_-]+', name)
+                or not isinstance(tracks, list) or len(tracks) > 200):
+            return error('invalid_request', 400)
+        cleaned = []
+        for item in tracks:
+            if not isinstance(item, dict) or set(item) - {'artist', 'track', 'deezer_track_id'}:
+                return error('invalid_request', 400)
+            entry = {}
+            for key in ('artist', 'track', 'deezer_track_id'):
+                value = item.get(key) or ''
+                if not isinstance(value, str) or len(value) > 200:
+                    return error('invalid_request', 400)
+                entry[key] = value
+            cleaned.append(entry)
+        directory = examples_dir / name
+        if not directory.is_dir():
+            return error('not_found', 404)
+        payload = {'description': "Contexte musical choisi par l'utilisateur (Culture Guide).",
+                   'tracks': cleaned}
+        (directory / 'liked_songs.json').write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        return jsonify(saved=True, count=len(cleaned))
 
     @app.get('/app.js')
     def javascript():
@@ -510,6 +552,10 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             try:
                 result = voice.export(turns)
                 path = save_export(result, root / 'discussions', 'live')
+                # Also publish it in the home page's format, so its Conversation section shows it.
+                if (examples_dir / LIVE_EXAMPLE).is_dir():
+                    (examples_dir / LIVE_EXAMPLE / 'live_culture_guide_discussion.json').write_text(
+                        json.dumps(to_home_format(result), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
             except (VoiceError, OSError):
                 return error('save_failed', 502)
             session.talk_system, session.talk_messages = '', []  # The conversation is over.
@@ -532,7 +578,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             return error('invalid_request', 400)
         session = g.session
         if mode == 'guide':
-            system = build_guide_prompt(notes.strip(), deezer_profile(session), LANGUAGES[language])
+            profile = deezer_profile(session) + context_profile(examples_dir / LIVE_EXAMPLE / 'liked_songs.json')
+            system = build_guide_prompt(notes.strip(), profile, LANGUAGES[language])
             cue = JOIN_CUE
         else:
             system = build_system_prompt(mode, notes.strip(), deezer_profile(session))

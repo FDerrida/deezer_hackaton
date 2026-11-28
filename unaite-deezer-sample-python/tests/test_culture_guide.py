@@ -97,6 +97,38 @@ class CultureGuideTests(unittest.TestCase):
         self.assertIn('- Favourite artists: Queen', prompt)
         self.assertIn('Converse in French.', prompt)
 
+    def test_context_profile_reads_home_page_context(self):
+        import tempfile
+        from pathlib import Path
+        from culture_guide import context_profile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'liked_songs.json'
+            self.assertEqual(context_profile(path), [])  # Missing file: no context.
+            path.write_text(json.dumps({'tracks': [{'artist': '', 'track': 'One More Time'},
+                                                   {'artist': 'Queen', 'track': 'Bohemian Rhapsody'}, {'track': ''}]}),
+                            encoding='utf-8')
+            self.assertEqual(context_profile(path), [
+                'Songs the listener picked to describe their taste (fit recommendations to it): '
+                'One More Time; Bohemian Rhapsody — Queen'])
+            path.write_text('not json', encoding='utf-8')
+            self.assertEqual(context_profile(path), [])
+
+    def test_home_format_matches_example_schema(self):
+        from culture_guide import to_home_format
+        _, result = self.run_three_turns()
+        result['playlist']['tracks'][0]['deezer'] = {'id': 116348454}
+        result['turns'][1]['play'][0]['deezer'] = {'id': 116348454}
+        home = to_home_format(result)
+        self.assertEqual(set(home), {'conversation_id', 'title', 'language', 'description', 'messages',
+                                     'playlist_generation'})
+        self.assertEqual(home['title'], 'Sunny Beatles')
+        self.assertEqual(home['messages'][0]['role'], 'user')
+        self.assertEqual(home['messages'][1]['content'], "George wrote it in Clapton's garden. History or career?")
+        self.assertEqual(home['messages'][1]['recommendations'][0],
+                         {'artist': 'The Beatles', 'track': 'Something', 'reason': 'Because.', 'action': 'play',
+                          'playlist_eligible': True, 'deezer_track_id': '116348454'})
+        self.assertEqual(home['playlist_generation']['include_only'], {'playlist_eligible': True, 'action': 'play'})
+
     def test_save_export_never_overwrites(self):
         import tempfile
         from culture_guide import save_export

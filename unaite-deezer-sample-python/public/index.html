@@ -1,1 +1,70 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deezer · Sample app</title><link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script></head><body><main><header><p class="eyebrow">UNAITE × DEEZER · SAMPLE APP</p><h1>An idea.<br>Some music.</h1><p>Connect your account, find a track and build your project.</p></header><section aria-labelledby="session-title"><h2 id="session-title">1. Connect your account</h2><p id="session-status" role="status">Loading…</p><form id="login-form" method="post" action="/login"><input id="csrf" type="hidden" name="csrf"><button id="login" disabled>Log in with Deezer</button></form><div class="actions"><button id="refresh" class="secondary" disabled>Refresh session</button><button id="logout" class="secondary" disabled>Log out</button></div><p class="hint">Set DEEZER_CLIENT_ID in .env. Use your team's client and a Premium account for full playback.</p></section><section aria-labelledby="search-title"><h2 id="search-title">2. Find a track</h2><form id="search-form"><label for="query">Artist or title</label><div class="search"><input id="query" value="Daft Punk" maxlength="120" required><button id="search" disabled>Search</button></div></form><ul id="tracks" aria-live="polite"></ul></section><section aria-labelledby="player-title"><h2 id="player-title">3. Listen and create</h2><p id="sdk-status">The player needs the SDK and DEEZER_APP_ID.</p><p id="track-title">Pick a track from the results.</p><div class="actions"><button id="play" disabled>Play / resume</button><button id="pause" class="secondary" disabled>Pause</button><label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.2"></label></div><progress id="progress" max="1" value="0" aria-label="Playback progress"></progress><p id="playback-status" role="status">Ready to discover your next idea.</p></section><p id="message" role="alert"></p><section><h2>Talk with the Culture Guide</h2><p><a href="/talk">Open the voice conversation →</a></p><p>Talk about music by voice (Gradium + Gemini), get cultural insights and recommendations, and save the playlist.</p></section><section><h2>4. Explore GraphQL</h2><p><a href="/playground">Open the GraphQL playground →</a></p><p>Editor, variables, examples and the JSON response, using your current session.</p></section><footer>OAuth PKCE · scope all · local relay<br>Refresh tokens stay on the server. The SDK temporarily keeps the access token and license in browser memory.</footer></main></body></html>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deezer · Culture Guide</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">UNAITE × DEEZER · CULTURE GUIDE</p>
+<h1 id="demo-title">Une idée.<br>De la musique.</h1>
+<p id="demo-subtitle">La conversation devient playlist : chaque recommandation se joue au fil du dialogue.</p>
+</header>
+<section aria-labelledby="session-title">
+<h2 id="session-title">Session</h2>
+<p id="session-status" role="status">Chargement…</p>
+<form id="login-form" method="post" action="/login">
+<input id="csrf" type="hidden" name="csrf">
+<button id="login" disabled>Se connecter à Deezer</button>
+</form>
+<div class="actions">
+<button id="refresh" class="secondary" disabled>Renouveler la session</button>
+<button id="logout" class="secondary" disabled>Se déconnecter</button>
+</div>
+</section>
+<section aria-labelledby="liked-title">
+<h2 id="liked-title">Contexte musical</h2>
+<p id="liked-status" role="status">Connectez-vous pour charger votre bibliothèque.</p>
+<form id="search-form">
+<label for="query">Rechercher un titre dans le catalogue</label>
+<div class="search"><input id="query" maxlength="120" placeholder="Artiste ou titre" required><button id="search" disabled>Rechercher</button></div>
+</form>
+<ul id="tracks" aria-live="polite"></ul>
+<div class="search">
+<label for="library-source">Ou piocher dans votre bibliothèque</label>
+<select id="library-source" disabled><option value="liked">Titres likés</option></select>
+</div>
+<ul id="library-list" aria-label="Titres de la source choisie"></ul>
+<div id="context-list" class="chip-row" aria-label="Contexte musical choisi à la main"></div>
+<p class="hint">Construisez le contexte à la main : recherchez un titre et cliquez « + Ajouter », ou éditez CONTEXT_SEED dans public/app.js. Chaque changement est enregistré dans examples/example_1/liked_songs.json — le fichier de contexte à donner à votre LLM. Les recommandations qui collent à ce contexte sont marquées « dans votre contexte ».</p>
+</section>
+<section aria-labelledby="conversation-title">
+<h2 id="conversation-title">Conversation</h2>
+<p class="hint"><a href="/talk">Parler au Culture Guide en direct (voix ou texte) →</a> Votre contexte musical guide ses recommandations ; après « End &amp; save », la conversation s'affiche ici.</p>
+<div id="chat" aria-live="polite"></div>
+<div class="actions">
+<button id="create-playlist" class="secondary" disabled>Créer la playlist Deezer</button>
+</div>
+<p id="playlist-result" role="status"></p>
+</section>
+<section aria-labelledby="player-title" class="player-bar">
+<h2 id="player-title">Lecteur</h2>
+<p id="sdk-status">Le lecteur nécessite le SDK et DEEZER_APP_ID.</p>
+<p id="track-title">Cliquez sur Écouter sur une recommandation.</p>
+<div class="actions">
+<button id="play" disabled>Lire / reprendre</button>
+<button id="pause" class="secondary" disabled>Pause</button>
+<label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.2"></label>
+</div>
+<progress id="progress" max="1" value="0" aria-label="Progression de lecture"></progress>
+<p id="playback-status" role="status">Prêt à découvrir votre prochaine idée.</p>
+</section>
+<p id="message" role="alert"></p>
+<footer><a href="/playground">Ouvrir le playground GraphQL →</a><br>OAuth PKCE · scope all · relais local<br>Les refresh tokens restent côté serveur. Le SDK utilise temporairement l'access token et la licence en mémoire du navigateur.</footer>
+</main>
+</body>
+</html>

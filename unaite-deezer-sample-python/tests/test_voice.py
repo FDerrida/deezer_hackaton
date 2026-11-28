@@ -282,6 +282,45 @@ class VoiceRouteTests(unittest.TestCase):
         # The conversation is closed after saving.
         self.assertEqual(self.post('/api/voice/reply', {'text': 'more'}, csrf).get_json()['error'], 'voice_not_started')
 
+    def test_guide_uses_home_context_and_publishes_to_home_page(self):
+        root = Path(self.directory.name)
+        example = root / 'examples' / 'example_1'
+        example.mkdir(parents=True)
+        (example / 'liked_songs.json').write_text(json.dumps({'tracks': [
+            {'artist': '', 'track': 'One More Time', 'deezer_track_id': '3135553'},
+            {'artist': 'The Beatles', 'track': 'Here Comes The Sun', 'deezer_track_id': '116348464'}]}), encoding='utf-8')
+        csrf = self.csrf()
+        self.post('/api/voice/start', {'mode': 'guide'}, csrf)
+        system, _ = self.voice.guide_calls[0]
+        self.assertIn('One More Time; Here Comes The Sun — The Beatles', system)
+        self.post('/api/voice/reply', {'text': 'Tell me about George'}, csrf)
+        self.voice.export = self.real_export  # Use the real conversion for the home page file.
+        self.assertEqual(self.post('/api/voice/finish', None, csrf).status_code, 200)
+        published = self.client.get('/examples/example_1/live_culture_guide_discussion', base_url=ORIGIN)
+        self.assertEqual(published.status_code, 200)
+        data = published.get_json()
+        self.assertEqual([m['role'] for m in data['messages']], ['assistant', 'user', 'assistant'])
+        rec = data['messages'][2]['recommendations'][0]
+        self.assertEqual((rec['artist'], rec['track'], rec['action'], rec['playlist_eligible'], rec['deezer_track_id']),
+                         ('The Beatles', 'Something', 'play', True, '116348454'))
+
+    def real_export(self, turns):
+        from culture_guide import build_playlist
+        visible = [{k: v for k, v in t.items() if k != 'hidden'} for t in turns if not t.get('hidden')]
+        tracks = build_playlist(visible)
+        return {'source': 'live', 'created_at': '2026-11-28T17:00:00+00:00',
+                'turns': [{**t, **({'text': t['say']} if t['speaker'] == 'guide' else {})} for t in visible],
+                'playlist': {'name': 'Test mix', 'description': 'd', 'tracks': tracks,
+                             'deezer_track_ids': [t['deezer']['id'] for t in tracks if t.get('deezer')]}}
+
+    def test_examples_route_serves_files_next_to_app(self):
+        example = Path(self.directory.name) / 'examples' / 'example_1'
+        example.mkdir(parents=True)
+        (example / 'beatles_culture_guide_discussion.json').write_text('{"title": "Discovering The Beatles"}', encoding='utf-8')
+        response = self.client.get('/examples/example_1/beatles_culture_guide_discussion', base_url=ORIGIN)
+        self.assertEqual((response.status_code, response.get_json()), (200, {'title': 'Discovering The Beatles'}))
+        self.assertEqual(self.client.get('/examples/example_1/missing', base_url=ORIGIN).status_code, 404)
+
     def test_finish_refuses_non_guide_modes(self):
         csrf = self.csrf()
         self.post('/api/voice/start', {'mode': 'casual'}, csrf)

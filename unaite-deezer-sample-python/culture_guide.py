@@ -234,6 +234,56 @@ def export(client, model, turns, source, rate_limit_wait=RATE_LIMIT_WAIT, resolv
     }
 
 
+def context_profile(path, limit=30):
+    """Profile lines from the home page's musical context (examples/<id>/liked_songs.json), or []."""
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    songs = []
+    for item in (data.get('tracks') if isinstance(data, dict) else None) or []:
+        if not isinstance(item, dict):
+            continue
+        track, artist = str(item.get('track', '')).strip(), str(item.get('artist', '')).strip()
+        if track:
+            songs.append(f'{track} — {artist}' if artist else track)
+    if not songs:
+        return []
+    return ['Songs the listener picked to describe their taste (fit recommendations to it): '
+            + '; '.join(songs[:limit])]
+
+
+def to_home_format(result):
+    """Convert an export to the home page's discussion format (examples/*/…_discussion.json):
+    messages with structured `recommendations` that its playlist builder reads."""
+    messages = []
+    for turn in result['turns']:
+        guide = turn['speaker'] == 'guide'
+        message = {'message_id': f'msg_{len(messages) + 1:03d}', 'role': 'assistant' if guide else 'user',
+                   'content': turn['say'] if guide else turn['text']}
+        if guide:
+            message['recommendations'] = [
+                {'artist': t['artist'], 'track': t['title'], 'reason': t.get('reason', ''), 'action': 'play',
+                 'playlist_eligible': True,
+                 **({'deezer_track_id': str(t['deezer']['id'])} if t.get('deezer') else {})}
+                for t in turn.get('play', [])]
+        messages.append(message)
+    return {
+        'conversation_id': 'live_' + result['created_at'].replace(':', '').replace('-', '')[:15],
+        'title': result['playlist']['name'],
+        'language': 'en',
+        'description': result['playlist']['description'] or 'A live Culture Guide conversation from /talk.',
+        'messages': messages,
+        'playlist_generation': {
+            'source': 'messages[].recommendations[]',
+            'include_only': {'playlist_eligible': True, 'action': 'play'},
+            'deduplicate_by': ['artist', 'track'],
+            'track_lookup': {'provider': 'Deezer', 'search_fields': ['artist', 'track'],
+                             'store_result': 'deezer_track_id'},
+        },
+    }
+
+
 def save_export(result, directory, label):
     """Write the export to `directory`/<timestamp>-<label>.json and return the path."""
     directory = Path(directory)
