@@ -234,6 +234,45 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     def playground_css():
         return send_file(root / 'public/playground.css', mimetype='text/css')
 
+    @app.get('/examples/<path:name>')
+    def example(name):
+        parts = name.split('/')
+        if len(parts) != 2 or not all(re.fullmatch(r'[a-z0-9_-]+', part) for part in parts):
+            return error('invalid_request', 400)
+        path = root.parent / 'examples' / parts[0] / f'{parts[1]}.json'
+        if not path.is_file():
+            return error('not_found', 404)
+        return send_file(path)
+
+    @app.post('/api/context')
+    def save_context():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) - {'example', 'tracks'}:
+            return error('invalid_request', 400)
+        name, tracks = body.get('example'), body.get('tracks')
+        if (not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_-]+', name)
+                or not isinstance(tracks, list) or len(tracks) > 200):
+            return error('invalid_request', 400)
+        cleaned = []
+        for item in tracks:
+            if not isinstance(item, dict) or set(item) - {'artist', 'track', 'deezer_track_id'}:
+                return error('invalid_request', 400)
+            entry = {}
+            for key in ('artist', 'track', 'deezer_track_id'):
+                value = item.get(key) or ''
+                if not isinstance(value, str) or len(value) > 200:
+                    return error('invalid_request', 400)
+                entry[key] = value
+            cleaned.append(entry)
+        directory = root.parent / 'examples' / name
+        if not directory.is_dir():
+            return error('not_found', 404)
+        payload = {'description': "Contexte musical choisi par l'utilisateur (Culture Guide).",
+                   'tracks': cleaned}
+        (directory / 'liked_songs.json').write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        return jsonify(saved=True, count=len(cleaned))
+
     @app.get('/app.js')
     def javascript():
         return send_file(root / 'public/app.js', mimetype='text/javascript')
