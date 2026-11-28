@@ -251,7 +251,7 @@
           for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768;
           const source = ctx.createBufferSource();
           source.buffer = buffer;
-          source.connect(ctx.destination);
+          source.connect(this.output || ctx.destination); // `engine.output` lets a page analyse the voice
           next = Math.max(next, ctx.currentTime + 0.05);
           source.start(next);
           next += buffer.duration;

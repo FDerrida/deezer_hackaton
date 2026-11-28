@@ -280,14 +280,14 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         response.headers['Cache-Control'] = 'no-store'
         response.headers['Referrer-Policy'] = 'no-referrer' if request.path == '/callback' else 'same-origin'
         response.headers['X-Content-Type-Options'] = 'nosniff'
-        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'  # the pitch page shows Dig in a phone frame
         response.headers['Content-Security-Policy'] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
             "connect-src 'self' https://*.deezer.com https://*.dzcdn.net wss://live.deezer.com "
             "wss://api.gradium.ai wss://*.api.gradium.ai; "
-            "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; img-src 'self' https://*.dzcdn.net; "
+            "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; img-src 'self' data: https://*.dzcdn.net; "
             "worker-src 'self' blob:; form-action 'self' https://oauth.deezer.com https://account.deezer.com; "
-            "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+            "frame-ancestors 'self'; base-uri 'none'; object-src 'none'"
         )
         if getattr(g, 'cookie', None):
             response.set_cookie(COOKIE, g.cookie, httponly=True, samesite='Lax',
@@ -540,6 +540,40 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     @app.get('/talk-worklet.js')
     def talk_worklet():
         return send_file(root / 'public/talk-worklet.js', mimetype='text/javascript')
+
+    # DeezerDig interface.
+    @app.get('/dig')
+    def dig_page():
+        return send_file(root / 'public/dig.html')
+
+    @app.get('/pitch')
+    def pitch_page():
+        return send_file(root / 'public/pitch.html')
+
+    @app.get('/<name>.<ext>')
+    def dig_asset(name, ext):
+        if name not in ('dig', 'pitch') or ext not in ('js', 'css'):
+            return error('not_found', 404)
+        return send_file(root / f'public/{name}.{ext}', mimetype='text/javascript' if ext == 'js' else 'text/css')
+
+    @app.get('/api/preview/<track_id>')
+    def preview(track_id):
+        # Deezer's public 30-second preview clip, used for the summary blend and as a playback fallback.
+        import json as _json
+        import urllib.request as _request
+        from urllib.parse import urlparse as _urlparse
+        if g.session is None or not g.session.access or not track_id.isdigit() or len(track_id) > 20:
+            return error('forbidden', 403)
+        try:
+            with _request.urlopen('https://api.deezer.com/track/' + track_id, timeout=10) as reply:
+                data = _json.loads(reply.read(200000))
+        except Exception:
+            return error('upstream_failed', 502)
+        url = data.get('preview') if isinstance(data, dict) else None
+        host = _urlparse(url).hostname if isinstance(url, str) else None
+        if not host or not url.startswith('https://') or not host.endswith('.dzcdn.net'):
+            return error('no_preview', 404)
+        return jsonify(preview=url)
 
     @app.get('/sdk-player.js')
     def player_sdk():

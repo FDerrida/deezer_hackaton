@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeezerDig</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700..900&family=Inter:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="/dig.css">
+<script src="/voice-engine.js" defer></script>
+<script src="/dig.js" defer></script>
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <p class="brand">Deezer<b>Dig</b></p>
+  <h1>Don’t just listen. <em>Dig.</em></h1>
+  <p id="login-status">Loading…</p>
+  <form method="post" action="/login"><input id="csrf" type="hidden" name="csrf"><button id="login-btn" class="pill solid" disabled>Connect Deezer</button></form>
+</div>
+
+<div id="app" class="app" hidden>
+  <img id="photo-a" class="photo" alt="">
+  <img id="photo-b" class="photo" alt="">
+  <div class="shade"></div>
+
+  <header class="top">
+    <p class="brand">Deezer<b>Dig</b></p>
+    <p id="trail" class="kicker"></p>
+    <button id="now" class="now" hidden></button>
+    <canvas id="eq" class="eq" aria-hidden="true"></canvas>
+    <button id="sound" class="pill">Sound: on</button>
+    <button id="end" class="pill" hidden>End dig</button>
+    <button id="home-link" class="pill" data-view="home">Back to Deezer</button>
+  </header>
+
+  <!-- HOME: a Deezer-style home page, to show where Dig lives. A song plays here, and Dig starts from it. -->
+  <section id="v-home" class="view home" hidden>
+    <aside class="side">
+      <p class="wordmark">DEEZER<span>concept</span></p>
+      <button class="nav on">Home</button>
+      <button class="nav">Explore</button>
+      <button class="nav dignav" data-view="start">Dig <i>New</i></button>
+      <p class="side-title">Library</p>
+      <p class="side-item">Favourite tracks</p><p class="side-item">Playlists</p><p class="side-item">Albums</p><p class="side-item">Artists</p><p class="side-item">Podcasts</p>
+      <p class="side-note">Hackathon prototype built with the Deezer SDK and API. Not an official Deezer product.</p>
+    </aside>
+    <div class="home-main">
+      <div class="searchbar"><span>Artists, tracks, podcasts…</span></div>
+      <button id="home-resume" class="home-resume" hidden></button>
+      <div class="dig-banner">
+        <div><p class="kicker">New · DeezerDig</p><h2>Don’t just listen. Dig.</h2><p>Play a song, tap Dig, and hear the story behind it from your own guide.</p></div>
+        <button class="pill solid" data-view="start">Start digging</button>
+      </div>
+      <h3>Your favourite artists</h3>
+      <div id="home-artists" class="h-artists"></div>
+      <h3>From your artists</h3>
+      <div id="home-tracks" class="h-tracks"><p class="hint dark">Loading your music…</p></div>
+    </div>
+    <footer class="playerbar">
+      <img id="pb-cover" alt="">
+      <div class="pb-text"><b id="pb-title">Choose a song to play</b><span id="pb-artist"></span></div>
+      <button id="pb-toggle" class="pb-round" aria-label="Play or pause" disabled>▶</button>
+      <progress id="pb-progress" max="1" value="0" aria-label="Progress"></progress>
+      <button id="pb-dig" class="pb-dig" disabled><canvas id="pb-eq" class="pb-eq" aria-hidden="true"></canvas>Dig</button>
+    </footer>
+  </section>
+
+  <!-- START: where the dig begins, from the listener's own music -->
+  <section id="v-start" class="view start" hidden>
+    <p class="kicker">I looked at your music</p>
+    <h1 class="headline" tabindex="-1">Where do we <em>start digging?</em></h1>
+    <button id="resume" class="welcome" hidden></button>
+    <div id="doors" class="doors"></div>
+    <form id="own" class="bar">
+      <input id="own-input" maxlength="120" placeholder="Or name any artist, song or scene…" aria-label="Artist, song or scene">
+      <button class="pill solid">Dig</button>
+    </form>
+    <button id="guide-open" class="link">Your guide: <b id="guide-name">…</b> · change</button>
+  </section>
+
+  <!-- GUIDE: the team's personas, or a custom one -->
+  <section id="v-guide" class="view guide" hidden>
+    <p class="kicker">Your guide</p>
+    <h1 class="headline" tabindex="-1">Who takes you <em>there?</em></h1>
+    <div id="personas" class="personas"></div>
+    <form id="custom" class="bar">
+      <input id="custom-input" maxlength="300" placeholder="Or describe your own guide in one sentence…" aria-label="Describe your guide">
+      <button class="pill solid">Create</button>
+    </form>
+    <button class="link" data-view="start">← Back</button>
+  </section>
+
+  <!-- STORY: the artist fills the screen; swipe up for more -->
+  <section id="v-story" class="view story" hidden>
+    <div id="dots" class="dots" aria-hidden="true"></div>
+    <div id="copy" class="copy">
+      <p id="kicker" class="kicker"></p>
+      <h1 id="title" class="title" tabindex="-1"></h1>
+      <p id="text" class="text" aria-live="polite"></p>
+      <p id="reason" class="reason"></p>
+    </div>
+    <div class="actions">
+      <button id="talk" class="act main"><span id="talk-label">Talk to your guide</span><small>ask out loud or type</small></button>
+      <button id="other" class="act">Another song<small>follow the music</small></button>
+      <form id="ask" class="bar ask">
+        <input id="ask-input" maxlength="300" placeholder="Ask your guide anything…" aria-label="Ask the guide">
+        <button class="pill solid">Ask</button>
+      </form>
+      <button id="further" class="act main">Dig further from here<small>start your own dig</small></button>
+      <p id="hear" class="hear" aria-live="polite"></p>
+      <p id="swipe" class="swipe">Swipe up for more</p>
+    </div>
+  </section>
+
+  <!-- RECAP: what the listener keeps, and what a friend receives -->
+  <section id="v-recap" class="view recap" hidden>
+    <p class="kicker">Your dig</p>
+    <h1 id="recap-title" class="headline" tabindex="-1"></h1>
+    <p id="recap-line" class="recap-line"></p>
+    <div id="recap-covers" class="covers"></div>
+    <p id="recap-stat" class="hint"></p>
+    <div class="row">
+      <button id="share" class="pill solid">See what a friend receives</button>
+      <button id="save" class="pill">Save as Deezer playlist</button>
+      <button id="again" class="pill" data-view="start">Start another dig</button>
+      <button class="pill" data-view="home">Back to Deezer</button>
+    </div>
+    <p id="recap-status" class="hint" role="status"></p>
+  </section>
+</div>
+
+<p id="msg" class="msg" role="alert"></p>
+</body>
+</html>

@@ -290,7 +290,7 @@ class SampleTests(unittest.TestCase):
 
     def test_csp_allows_local_frontend_and_deezer_media_only(self):
         policy = self.get('/api/session').headers.get('Content-Security-Policy', '')
-        for directive in ("script-src 'self'", "style-src 'self'", "frame-ancestors 'none'",
+        for directive in ("script-src 'self'", "style-src 'self' https://fonts.googleapis.com", "frame-ancestors 'self'",
                           "base-uri 'none'", "form-action 'self' https://oauth.deezer.com https://account.deezer.com",
                           "connect-src 'self' https://*.deezer.com https://*.dzcdn.net wss://live.deezer.com "
                           "wss://api.gradium.ai wss://*.api.gradium.ai",

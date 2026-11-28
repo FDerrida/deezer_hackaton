@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeezerDig · pitch</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700..900&family=Inter:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="/pitch.css">
+<script src="/pitch.js" defer></script>
+</head>
+<body>
+<main class="stage">
+  <section class="script">
+    <header class="head">
+      <p class="brand">Deezer<b>Dig</b> <span>pitch · 6 minutes</span></p>
+      <div class="clock"><span id="time">6:00</span><button id="timer" class="pill">Start timer</button><button id="reset" class="pill ghost">Reset</button></div>
+    </header>
+    <div id="bar" class="bar"></div>
+    <article class="beat">
+      <p id="when" class="kicker"></p>
+      <h1 id="title"></h1>
+      <p id="say" class="say"></p>
+      <div class="do"><p class="label">On the phone</p><p id="do"></p></div>
+      <p id="note" class="note"></p>
+    </article>
+    <nav class="steps">
+      <button id="prev" class="pill ghost">← Back</button>
+      <ol id="list" class="list"></ol>
+      <button id="next" class="pill">Next →</button>
+    </nav>
+    <p class="foot">Use ← and → to move. The phone on the right is the real app, not a recording. Numbers about Deezer come from the hackathon brief and are approximate.</p>
+  </section>
+
+  <section class="device" aria-label="Phone simulation">
+    <div class="phone">
+      <div class="island"></div>
+      <iframe id="app" src="/dig" title="DeezerDig running in a phone frame" allow="microphone; autoplay"></iframe>
+      <div class="homebar"></div>
+    </div>
+    <p class="caption">Live app at phone size. <button id="reload" class="link">Restart the app</button></p>
+  </section>
+</main>
+</body>
+</html>
