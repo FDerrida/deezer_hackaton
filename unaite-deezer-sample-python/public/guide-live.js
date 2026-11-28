@@ -7,11 +7,15 @@
 // The voice (mic, turn-taking, streaming speech) comes from voice-engine.js.
 (() => {
   const LIVE = {
-    engine: null, active: false, busy: false, skipMusic: null,
+    engine: null, active: false, busy: false, paused: false, skipMusic: null, interruptNow: null,
     text: {
       idle: 'Appuyez sur « Parler au Culture Guide » : il vous pose des questions, raconte l’histoire des artistes et fait jouer ses recommandations.',
-      thinking: 'Le Culture Guide réfléchit…', speaking: 'Le Culture Guide parle…',
-      listening: 'À vous : parlez, ou écrivez ci-dessous. Dites « stop » ou « au revoir » pour terminer.',
+      thinking: 'Le Culture Guide réfléchit…', slow: 'Le Culture Guide réfléchit… (réseau lent)',
+      speaking: 'Le Culture Guide parle… (coupez-lui la parole quand vous voulez)',
+      listening: 'À vous : parlez, ou écrivez ci-dessous. Dites « au revoir » pour terminer.',
+      paused: 'En pause · le micro est coupé. Appuyez sur « Reprendre » quand vous voulez.',
+      typing: 'À vous : écrivez votre message ci-dessous.',
+      reconnecting: 'Micro déconnecté · reconnexion…',
       saving: 'Enregistrement de la conversation…',
     },
     errors: {
@@ -26,7 +30,9 @@
     },
   };
 
-  const state = text => { $('live-state').textContent = text; };
+  // `kind` drives the coloured status dot: listening, thinking, speaking, music, paused (or none).
+  const state = (text, kind = '') => { $('live-state').textContent = text; $('live-state').dataset.state = kind; };
+  const listening = () => state(LIVE.micOff ? LIVE.text.typing : LIVE.text.listening, 'listening');
   const liveFail = error => {
     const code = error?.name === 'NotAllowedError' ? 'NotAllowedError' : error?.message;
     $('message').textContent = LIVE.errors[code] || messages[code] || 'Le Culture Guide a rencontré une erreur (' + (code || 'inconnue') + ').';
@@ -69,8 +75,67 @@
     $('live-start').disabled = LIVE.active || !ready;
     $('live-continue').disabled = LIVE.active || !ready;
     $('live-stop').disabled = !LIVE.active;
+    $('live-pause').hidden = !LIVE.active;
+    $('live-pause').textContent = LIVE.paused ? '▶ Reprendre' : '⏸ Pause';
+    $('live-pause').setAttribute('aria-pressed', String(LIVE.paused));
     $('live-text').disabled = $('live-send').disabled = !LIVE.active;
     $('live-language').disabled = LIVE.active;
+  }
+
+  // Pause: the guide stops talking, the music stops, the mic is muted. A reply still on its way is shown
+  // in the chat but not spoken. Resume: the mic listens again and it's the listener's turn.
+  function pause() {
+    if (!LIVE.active || LIVE.paused) return;
+    LIVE.paused = true;
+    cancelContinue();
+    if (LIVE.busy) LIVE.interrupted = true;
+    LIVE.engine.stopSpeaking();
+    if (LIVE.skipMusic) LIVE.skipMusic();
+    LIVE.engine.mute(true);
+    clearPartial();
+    state(LIVE.text.paused, 'paused');
+    setControls();
+  }
+
+  function resume() {
+    if (!LIVE.active || !LIVE.paused) return;
+    LIVE.paused = false;
+    LIVE.engine.mute(false);
+    if (LIVE.busy) state(LIVE.text.thinking, 'thinking');
+    else listening();
+    setControls();
+  }
+
+  // The guide stops talking (or the song stops) right now; the listener has the floor.
+  function interruptNow() {
+    if (LIVE.interruptNow) LIVE.interruptNow();
+    else if (LIVE.skipMusic) LIVE.skipMusic();
+  }
+
+  // The speech-recognition socket dropped: reconnect it a few times before falling back to typing.
+  async function reconnectMic() {
+    if (!LIVE.active || LIVE.reconnecting) return;
+    LIVE.reconnecting = true;
+    try {
+      for (let attempt = 1; attempt <= 3 && LIVE.active; attempt++) {
+        state(LIVE.text.reconnecting, 'thinking');
+        try {
+          await LIVE.engine.reconnect();
+          if (LIVE.paused) { LIVE.engine.mute(true); state(LIVE.text.paused, 'paused'); }
+          else if (!LIVE.busy) listening();
+          return;
+        } catch {
+          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        }
+      }
+      if (LIVE.active) {
+        LIVE.micOff = true;
+        $('message').textContent = 'Micro indisponible : continuez la conversation par écrit.';
+        if (!LIVE.busy) listening();
+      }
+    } finally {
+      LIVE.reconnecting = false;
+    }
   }
 
   // ---- Recommendations: the home page's cards, catalogue search and player ----
@@ -195,7 +260,7 @@
   function continueAfterMusic(how) {
     clearTimeout(LIVE.continueTimer);
     if (!LIVE.active) return;
-    const go = () => { if (LIVE.active && !LIVE.busy) turn('/api/voice/reply', {event: how === 'ended' ? 'music_ended' : 'music_stopped'}); };
+    const go = () => { if (LIVE.active && !LIVE.busy && !LIVE.paused) turn('/api/voice/reply', {event: how === 'ended' ? 'music_ended' : 'music_stopped'}); };
     LIVE.continueTimer = setTimeout(go, how === 'ended' ? 0 : 1500);
   }
 
@@ -219,24 +284,34 @@
     cancelContinue();
     LIVE.busy = true;
     LIVE.interrupted = false;
-    let afterMusic = null;
+    let afterMusic = null, replyBubble = null;
     // Interrupt any time: while the guide thinks or speaks, the listener's own words cut in.
-    const interrupt = () => { LIVE.interrupted = true; LIVE.engine.stopSpeaking(); state(LIVE.text.listening); };
-    LIVE.engine.bargeIn('', interrupt);
+    const interrupt = () => {
+      LIVE.interrupted = true;
+      LIVE.engine.stopSpeaking();
+      if (replyBubble) replyBubble.classList.add('cut'); // Shows the reply wasn't heard to the end.
+      if (!LIVE.paused) listening();
+    };
+    LIVE.interruptNow = interrupt;
+    if (!LIVE.paused) LIVE.engine.bargeIn('', interrupt);
     clearPartial();
-    state(LIVE.text.thinking);
+    state(LIVE.text.thinking, 'thinking');
+    const slow = setTimeout(() => { if (LIVE.busy && !LIVE.interrupted && !LIVE.paused) state(LIVE.text.slow, 'thinking'); }, 7000);
     const speech = LIVE.engine.openSpeech(); // Connect the voice while the reply is being written.
     speech.catch(() => {});
     try {
       const data = await (await rawPost(path, body)).json();
+      clearTimeout(slow);
       if (!LIVE.active) return;
-      bubble('assistant', data.reply);
+      replyBubble = bubble('assistant', data.reply);
       const recommendations = (data.play || []).map(addRecommendation);
-      if (!LIVE.interrupted) {
+      if (LIVE.interrupted) replyBubble.classList.add('cut');
+      else {
         LIVE.engine.bargeIn(data.reply, interrupt); // Its own voice through the speakers isn't an interruption.
-        state(LIVE.text.speaking);
+        state(LIVE.text.speaking, 'speaking');
         await LIVE.engine.speak(data.reply, speech);
       }
+      LIVE.interruptNow = null; // From here on, Esc / typing stop the song instead.
       if (data.end && LIVE.active && !LIVE.interrupted) { await finish(); return; }
       if (data.playlist && LIVE.active) {
         await Promise.all(recommendations); // Every song is matched on Deezer before creating it.
@@ -247,7 +322,7 @@
           const entry = await pending;
           if (!LIVE.active || LIVE.interrupted) break;
           LIVE.music = '♪ ' + entry.rec.track + ' — ' + entry.rec.artist;
-          state(LIVE.music + ' · dites « stop » pour reprendre, « suivant » pour passer.');
+          state(LIVE.music + ' · dites « stop » pour reprendre, « suivant » pour passer.', 'music');
           const how = await playRecommendation(entry);
           LIVE.music = null;
           if (how) afterMusic = how === 'skipped' ? 'stopped' : how;
@@ -257,11 +332,16 @@
     } catch (error) {
       if (LIVE.active) liveFail(error);
     } finally {
+      clearTimeout(slow);
+      LIVE.interruptNow = null;
       LIVE.engine.discard(speech);
       LIVE.busy = false;
-      if (LIVE.active) {
+      if (LIVE.active && LIVE.paused) {
+        LIVE.engine.mute(true); // Stay paused: nothing more is said or played until "Reprendre".
+        state(LIVE.text.paused, 'paused');
+      } else if (LIVE.active) {
         if (LIVE.engine.mode !== 'listening') LIVE.engine.mute(false); // Keep words of an interruption.
-        state(LIVE.text.listening);
+        listening();
         const typed = LIVE.pendingText;
         LIVE.pendingText = null;
         if (typed) setTimeout(() => turn('/api/voice/reply', {text: typed}), 0);
@@ -281,25 +361,31 @@
       $('playlist-result').textContent = '';
     }
     LIVE.active = true;
+    LIVE.paused = false;
+    LIVE.micOff = false;
     setControls();
-    state('Connexion du micro…');
+    state('Connexion du micro…', 'thinking');
     LIVE.engine = new VoiceEngine({
       post: rawPost,
       onPartial: text => { cancelContinue(); showPartial(text); }, // They're talking: no automatic follow-up.
       // During a song, show what the mic hears, so it's clear whether "stop" gets through.
-      onHeard: text => { if (LIVE.music) state(LIVE.music + ' · entendu : « ' + text.slice(-60) + ' »'); },
+      onHeard: text => { if (LIVE.music) state(LIVE.music + ' · entendu : « ' + text.slice(-60) + ' »', 'music'); },
       onUtterance: text => {
         cancelContinue(); clearPartial(); bubble('user', text);
         if (LIVE.busy) LIVE.pendingText = text; // Said while the guide was busy: answered right after.
         else turn('/api/voice/reply', {text});
       },
-      onError: () => { if (LIVE.active) { $('message').textContent = 'Reconnaissance vocale déconnectée : la conversation est enregistrée.'; finish(); } },
+      onError: () => { reconnectMic(); }, // A dropped connection doesn't end the conversation.
     });
     try {
       if (session.authenticated && contextTracks.length) await saveContext(); // The guide reads it from liked_songs.json.
       const language = $('live-language').value;
       await Promise.all([
-        LIVE.engine.start(language).catch(error => { liveFail(error); }), // No mic? Typing still works.
+        LIVE.engine.start(language).catch(error => { // No mic? Typing still works.
+          LIVE.micOff = true;
+          liveFail(error);
+          if (!LIVE.busy) listening();
+        }),
         turn('/api/voice/start', {mode: 'guide', language, ...(resume ? {resume: true} : {})}),
       ]);
     } catch (error) {
@@ -310,6 +396,8 @@
 
   function stopEngine() {
     LIVE.active = false;
+    LIVE.paused = false;
+    LIVE.interruptNow = null;
     cancelContinue();
     if (LIVE.skipMusic) LIVE.skipMusic();
     if (LIVE.engine) LIVE.engine.stop();
@@ -370,10 +458,19 @@
     $('live-text').value = '';
     cancelContinue();
     clearPartial();
+    if (LIVE.paused) resume(); // Writing a message picks the conversation back up.
     bubble('user', text);
-    if (LIVE.skipMusic) LIVE.skipMusic(); // Typing during a song stops it, like saying "stop".
+    interruptNow(); // Typing while the guide talks or a song plays cuts in, like speaking does.
     if (LIVE.busy) { LIVE.pendingText = text; return; } // Sent as soon as the current turn wraps up.
     turn('/api/voice/reply', {text});
+  });
+  $('live-pause').addEventListener('click', () => { if (LIVE.paused) resume(); else pause(); });
+  // Esc: cut the guide off (or stop the song) without touching the mouse.
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && LIVE.active && !LIVE.paused && (LIVE.interruptNow || LIVE.skipMusic)) {
+      event.preventDefault();
+      interruptNow();
+    }
   });
 
   // app.js loads the session asynchronously; enable the controls once it's there.

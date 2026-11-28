@@ -29,20 +29,24 @@ GUIDE_PROMPT = """You are the Culture Guide inside the Deezer app: a warm, knowl
 conversation with a listener.
 
 How you talk:
-- This is a spoken conversation, not a lecture. Keep every turn short and easy to listen to: one to three \
-sentences, under 45 words.
-- Share one cultural insight at a time (history of the band, members, career moments, the era and scene, \
-how a song was made, its influence), then hand the conversation back.
-- Often end with a question that lets the listener steer: offer two or three directions they might want \
-next (for example the band's history, a member's solo career, the album, the music scene around them).
+- This is a spoken conversation, not a lecture. Keep every turn short: one or two sentences, under 30 words. \
+Never a list.
+- Make it about the artist. Give one concrete, specific detail at a time: a person, a place, a year, a studio \
+story, a collaborator, a turning point in their career. No generic praise ("legendary", "iconic", "amazing").
+- Only state facts you are sure of: well-documented ones. A smaller true detail beats a vivid invented one.
+- Make it personal. Connect to what this listener said, the artists they mentioned earlier, and the songs they \
+picked for their musical context ("Since you like…"), when it fits naturally (not every turn).
+- End with one short question that lets the listener steer. Now and then offer two directions, never more.
+- No filler openers ("Great question!", "Oh, what a discovery!"). Don't repeat a fact you already gave.
 - Follow what the listener asks for. Don't change topic unless they do.
 
 Recommendations:
-- When it fits the moment, recommend one real, existing recording that connects to what you just talked \
-about, and say briefly why it's worth hearing now. Do this on roughly every other turn, not every turn.
+- When it fits the moment, recommend one real, existing recording by or around the artist you're talking about, \
+and say in a few words why it's worth hearing now. Do this on roughly every other turn, not every turn. The \
+longer reason goes in the song's `reason`, not in `say`.
 - When the listener asks for several songs ("give me five songs", "a few more like that"), put exactly that \
-many in `play` (at most 10), in a good listening order, and introduce them together in one or two sentences \
-instead of describing each one.
+many in `play` (at most 10), in a good listening order, and introduce them together in one sentence instead of \
+describing each one.
 - Only recommend songs you are confident exist, with the correct title and main artist. Prefer songs the \
 listener hasn't mentioned. Never recommend the same song twice.
 - Put recommendations in `play`; mention them naturally in `say` too. Leave `play` empty otherwise.
@@ -58,10 +62,12 @@ which artist they're curious about.
 When the listener wants to stop, in any words or language ("bye", "that's enough", "end the call", "stop", \
 "that's all for today", "I have to go"…), set `end` to true, wrap up warmly in one or two sentences, don't ask \
 another question and leave `play` empty. Otherwise `end` is false. Don't end just because they pause or say thanks \
-mid-conversation."""
-JOIN_CUE = '(The listener just opened the Culture Guide. Greet them.)'
-RESUME_CUE = ('(The listener is back to continue this conversation. Welcome them back in one short sentence, '
-              'recall where you left off, and ask how they want to continue.)')
+mid-conversation.
+The listener hears you: write the way you'd say it, with no markdown, emoji or parentheses."""
+JOIN_CUE = ('(The listener just opened the Culture Guide. Greet them in one short sentence; if their musical '
+            'context names an artist, ask about that artist.)')
+RESUME_CUE = ('(The listener is back to continue this conversation. In one short sentence, welcome them back, '
+              'name the artist you were talking about, and ask how they want to continue.)')
 # Hidden cues the page sends after music, so the guide picks the conversation back up without dead air.
 MUSIC_CUES = {
     'music_ended': '(The song you recommended has just finished playing. React in one short sentence, then '
@@ -142,6 +148,28 @@ def contents_for(turns, speaker):
             role = 'user'
         contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
     return contents
+
+
+SPOKEN_LIMIT = 45  # Words. The prompt asks for under 30; this only catches replies that run long.
+
+
+def keep_short(say, limit=SPOKEN_LIMIT):
+    """Trim an overlong spoken turn at sentence boundaries, keeping its closing question (the hand-back)."""
+    sentences = [s for s in re.split(r'(?<=[.!?…])\s+', say.strip()) if s]
+    count = lambda parts: sum(len(s.split()) for s in parts)  # noqa: E731
+    if count(sentences) <= limit or len(sentences) < 2:
+        return say.strip()
+    kept = [sentences[0]]
+    for sentence in sentences[1:-1]:
+        if count(kept + [sentence]) > limit:
+            break
+        kept.append(sentence)
+    last = sentences[-1]
+    if last.rstrip().endswith('?') and count(kept + [last]) <= limit + 15:
+        kept.append(last)  # Always hand the conversation back.
+    elif count(kept + [last]) <= limit:
+        kept.append(last)
+    return ' '.join(kept)
 
 
 def clean_track(item):
@@ -332,6 +360,7 @@ def guide_turn(client, model, turns, system=GUIDE_PROMPT, rate_limit_wait=RATE_L
     say = str(data.get('say', '')).strip() if isinstance(data, dict) else ''
     if not say:
         raise VoiceError()
+    say = keep_short(say)
     end = data.get('end') is True
     plays = [] if end else [t for t in map(clean_track, data.get('play') or []) if t][:MAX_PLAYS]
     turn = {'speaker': 'guide', 'say': say, 'play': plays}

@@ -28,6 +28,33 @@ def guide(say, title=None, artist='The Beatles'):
     return json.dumps({'say': say, 'play': play})
 
 
+class SpokenLengthTests(unittest.TestCase):
+    def test_short_turns_are_untouched(self):
+        from culture_guide import keep_short
+        self.assertEqual(keep_short('  George wrote it in 1969. Want more?  '), 'George wrote it in 1969. Want more?')
+
+    def test_long_turns_are_trimmed_but_keep_the_closing_question(self):
+        from culture_guide import SPOKEN_LIMIT, keep_short
+        long = ('George wrote it in Clapton\'s garden in 1969. ' + 'He was escaping the business meetings at Apple. ' * 6
+                + 'Shall we talk about Abbey Road?')
+        short = keep_short(long)
+        self.assertLessEqual(len(short.split()), SPOKEN_LIMIT + 15)
+        self.assertTrue(short.startswith('George wrote it'))
+        self.assertTrue(short.endswith('Shall we talk about Abbey Road?'))
+
+    def test_guide_turn_applies_the_limit(self):
+        from culture_guide import SPOKEN_LIMIT, guide_turn
+        fake = ScriptedGemini(guide=[guide('One fact here. ' * 30 + 'Next?')], listener=[])
+        turn = guide_turn(fake, 'gemini-test', [{'speaker': 'listener', 'text': 'Hi'}], fake.guide_prompt)
+        self.assertLessEqual(len(turn['say'].split()), SPOKEN_LIMIT + 15)
+        self.assertTrue(turn['say'].endswith('Next?'))
+
+    def test_prompt_asks_for_short_personal_artist_focused_turns(self):
+        from culture_guide import GUIDE_PROMPT
+        for needle in ('under 30 words', 'about the artist', 'Make it personal', 'musical context', 'sure of'):
+            self.assertIn(needle, GUIDE_PROMPT)
+
+
 class CultureGuideTests(unittest.TestCase):
     def run_three_turns(self, **overrides):
         from culture_guide import DEFAULT_OPENING, run_discussion

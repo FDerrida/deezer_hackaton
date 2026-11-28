@@ -61,12 +61,13 @@
 <div class="actions live-controls">
 <button id="live-start" type="button" disabled>🎙 Parler au Culture Guide</button>
 <button id="live-continue" type="button" class="secondary" disabled>↻ Continuer la discussion</button>
+<button id="live-pause" type="button" class="secondary" aria-pressed="false" hidden>⏸ Pause</button>
 <button id="live-stop" type="button" class="secondary" disabled>Terminer &amp; enregistrer</button>
 <button id="live-skip" type="button" class="secondary" hidden>⏭ Passer la musique</button>
 <label for="live-language">Langue <select id="live-language"><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
 </div>
-<p id="live-state" class="live-state" role="status"></p>
-<p class="hint">Le Culture Guide s’appuie sur votre contexte musical ci-dessus. Chaque recommandation apparaît dans la conversation et se joue dans le lecteur juste après qu’il en parle.</p>
+<p id="live-state" class="live-state" role="status" aria-live="polite"></p>
+<p class="hint">Le Culture Guide s’appuie sur votre contexte musical ci-dessus et se joue dans le lecteur juste après qu’il en parle. Parlez quand vous voulez, même pendant qu’il parle (ou appuyez sur Échap). Pendant une chanson : « stop » pour reprendre la discussion, « suivant » pour passer. ⏸ Pause coupe tout, micro compris.</p>
 <div id="chat" aria-live="polite"></div>
 <form id="live-form" class="search"><input id="live-text" maxlength="2000" placeholder="…ou écrivez votre message" autocomplete="off" disabled><button id="live-send" class="secondary" disabled>Envoyer</button></form>
 <div class="actions">

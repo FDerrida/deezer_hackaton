@@ -46,6 +46,7 @@
     // ---- Listening ----
     async start(language) {
       this.running = true;
+      this.language = language;
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true},
       });
@@ -77,10 +78,22 @@
           else this.handleStt(message);
         };
         ws.onclose = () => {
+          if (this.stt !== ws) return; // An old socket replaced by reconnect().
           if (!this.sttReady) reject(new Error('stt_connection_failed'));
           else if (this.running) this.onError(new Error('stt_disconnected'));
         };
       });
+    }
+
+    // The recognition socket dropped (network blip, server restart): open a new one, keeping the mic.
+    async reconnect() {
+      if (!this.running) return;
+      const old = this.stt;
+      this.sttReady = false;
+      this.flushing = false;
+      this.clearWords();
+      try { if (old) old.close(); } catch { /* closed */ }
+      await this.openStt(this.language);
     }
 
     sendFrame(buffer) {
