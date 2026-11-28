@@ -408,10 +408,12 @@ class VoiceRouteTests(unittest.TestCase):
 
     def test_summary_route_saves_request(self):
         (Path(self.directory.name) / 'examples' / 'example_1').mkdir(parents=True)
+        (Path(self.directory.name) / 'make_summary').mkdir()
         csrf = self.csrf()
-        big = {'conversation': {'messages': [{'content': 'x' * 1000}] * 100}, 'playlist': []}  # > 64 KiB
+        big = {'persona': 'music_dj', 'conversation': {'messages': [{'content': 'x' * 1000}] * 100},
+               'playlist': [], 'context_tracks': []}  # > 64 KiB
         self.assertEqual(self.post('/api/summary', {'example': 'example_1', 'request': big}, csrf).get_json(),
-                         {'saved': True})
+                         {'saved': True, 'playlist_size': 0})
         saved = json.loads((Path(self.directory.name) / 'make_summary' / 'summary_request.json').read_text())
         self.assertEqual(saved['example'], 'example_1')
         self.assertEqual(self.post('/api/summary', {'example': '../x', 'request': {}}, csrf).status_code, 400)
