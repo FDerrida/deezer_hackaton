@@ -6,6 +6,8 @@
 <title>Deezer · Culture Guide</title>
 <link rel="stylesheet" href="/styles.css">
 <script src="/app.js" defer></script>
+<script src="/voice-engine.js" defer></script>
+<script src="/guide-live.js" defer></script>
 </head>
 <body>
 <main>
@@ -44,8 +46,16 @@
 </section>
 <section aria-labelledby="conversation-title">
 <h2 id="conversation-title">Conversation</h2>
-<p class="hint"><a href="/talk">Parler au Culture Guide en direct (voix ou texte) →</a> Votre contexte musical guide ses recommandations ; après « End &amp; save », la conversation s'affiche ici.</p>
+<div class="actions live-controls">
+<button id="live-start" type="button" disabled>🎙 Parler au Culture Guide</button>
+<button id="live-stop" type="button" class="secondary" disabled>Terminer &amp; enregistrer</button>
+<button id="live-skip" type="button" class="secondary" hidden>⏭ Passer la musique</button>
+<label for="live-language">Langue <select id="live-language"><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
+</div>
+<p id="live-state" class="live-state" role="status"></p>
+<p class="hint">Le Culture Guide s’appuie sur votre contexte musical ci-dessus. Chaque recommandation apparaît dans la conversation et se joue dans le lecteur juste après qu’il en parle.</p>
 <div id="chat" aria-live="polite"></div>
+<form id="live-form" class="search"><input id="live-text" maxlength="2000" placeholder="…ou écrivez votre message" autocomplete="off" disabled><button id="live-send" class="secondary" disabled>Envoyer</button></form>
 <div class="actions">
 <button id="create-playlist" class="secondary" disabled>Créer la playlist Deezer</button>
 </div>

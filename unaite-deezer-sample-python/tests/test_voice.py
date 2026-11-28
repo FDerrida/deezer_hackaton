@@ -189,7 +189,7 @@ class VoiceRouteTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         (root / 'public').mkdir()
-        for name in ['index.html', 'talk.html', 'talk.js', 'talk-worklet.js', 'deezer-player.js']:
+        for name in ['index.html', 'voice-engine.js', 'guide-live.js', 'talk-worklet.js']:
             (root / 'public' / name).write_text('fixture')
         self.pipe_calls = []
         self.voice = FakeVoice()
@@ -219,10 +219,13 @@ class VoiceRouteTests(unittest.TestCase):
                                 headers={'Origin': ORIGIN, 'X-CSRF-Token': csrf or self.csrf()})
 
     def test_pages_and_csp_allow_gradium_websocket(self):
-        for path in ['/talk', '/talk.js', '/talk-worklet.js', '/deezer-player.js']:
+        for path in ['/voice-engine.js', '/guide-live.js', '/talk-worklet.js']:
             response = self.client.get(path, base_url=ORIGIN)
             self.assertEqual(response.status_code, 200, path)
             response.close()
+        # The live guide lives in the home page now; the old standalone page redirects there.
+        old = self.client.get('/talk', base_url=ORIGIN)
+        self.assertEqual((old.status_code, old.headers['Location']), (302, '/#conversation-title'))
         policy = self.client.get('/api/session', base_url=ORIGIN).headers['Content-Security-Policy']
         connect = next(d for d in policy.split(';') if d.strip().startswith('connect-src'))
         self.assertIn('wss://api.gradium.ai', connect.split())

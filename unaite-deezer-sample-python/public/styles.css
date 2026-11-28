@@ -22,5 +22,5 @@ select{background:#08070c;color:white;border:1px solid #756685;border-radius:8px
 .add-btn{padding:6px 12px;font-size:.85rem;white-space:nowrap}
 .rec-card.fit{border-left-color:#faff63}
 .fit-tag{font-size:.75rem;color:#faff63;font-weight:700;letter-spacing:.05em}
-/* Talk page (/talk): Culture Guide conversation, transcript and playlist */
-.talk-grid select,textarea{font:inherit;background:#08070c;color:white;border:1px solid #756685;border-radius:8px;padding:12px;width:100%;margin-top:6px}textarea{resize:vertical;margin-bottom:4px}.talk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:16px}.talk-grid input:not([type=range]):not([type=hidden]){width:100%;margin-top:6px}.talk-state{color:#98f8ef;font-weight:700}.transcript{padding:0;list-style:none;max-height:420px;overflow-y:auto}.transcript li{border-top:1px solid #3a3047;padding:12px 0;line-height:1.5;overflow-wrap:anywhere}.transcript li.bot strong{color:#ad48ff}.transcript li.me strong{color:#98f8ef}.transcript li.partial{opacity:.6}.transcript li.play{color:#faff63;font-weight:700;border-top-style:dashed}.track-controls{display:inline-flex;flex-wrap:wrap;align-items:center;gap:10px;margin-left:10px;font-weight:400}button.small{padding:4px 10px;font-size:.85rem}
+/* Live Culture Guide in the Conversation section */
+.live-controls label{display:inline-flex;align-items:center;gap:8px}.live-controls select{flex:0 0 auto;padding:8px 10px}.live-state{color:#98f8ef;font-weight:700;min-height:1.4em}.bubble.partial{opacity:.6}#live-form{margin-top:14px}

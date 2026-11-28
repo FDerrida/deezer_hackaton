@@ -355,15 +355,16 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
 
     @app.get('/talk')
     def talk_page():
-        return send_file(root / 'public/talk.html')
+        # The live Culture Guide now lives in the home page's Conversation section.
+        return redirect('/#conversation-title', code=302)
 
-    @app.get('/talk.js')
-    def talk_js():
-        return send_file(root / 'public/talk.js', mimetype='text/javascript')
+    @app.get('/voice-engine.js')
+    def voice_engine_js():
+        return send_file(root / 'public/voice-engine.js', mimetype='text/javascript')
 
-    @app.get('/deezer-player.js')
-    def deezer_player_js():
-        return send_file(root / 'public/deezer-player.js', mimetype='text/javascript')
+    @app.get('/guide-live.js')
+    def guide_live_js():
+        return send_file(root / 'public/guide-live.js', mimetype='text/javascript')
 
     @app.get('/talk-worklet.js')
     def talk_worklet():
