@@ -32,4 +32,5 @@ select{background:#08070c;color:white;border:1px solid #756685;border-radius:8px
 .custom-guide{margin-top:18px}.custom-guide label{font-weight:700}
 /* Live Culture Guide in the Conversation section */
 .live-controls label{display:inline-flex;align-items:center;gap:8px}.live-controls select{flex:0 0 auto;padding:8px 10px}.live-state{color:#98f8ef;font-weight:700;min-height:1.4em}.bubble.partial{opacity:.6}#live-form{margin-top:14px}
+.summary-output .checkpoint{color:#98f8ef;font-weight:700;border-radius:6px;padding:0 3px;transition:background .2s}.summary-output .checkpoint.now{background:#98f8ef;color:#0b0b0e}
 .summary-output{white-space:pre-wrap;background:#221a2e;border:1px solid #4a3a5e;border-left:4px solid #98f8ef;border-radius:12px;padding:16px 18px;margin:12px 0;font-size:.95rem;line-height:1.6;max-width:420px;overflow-wrap:anywhere}

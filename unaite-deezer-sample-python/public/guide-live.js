@@ -273,6 +273,7 @@
   // Start a new conversation, or (resume = true) continue the previous one where it left off.
   async function start(resume = false) {
     $('message').textContent = '';
+    if (window.summaryVoice) window.summaryVoice.stop(); // One voice at a time.
     if (!resume) {
       $('chat').replaceChildren();
       resolvedTracks = []; recCards = [];
@@ -328,7 +329,8 @@
         + playlist.tracks.length + ' recommandation(s), ' + found + ' trouvée(s) sur Deezer'
         + (found ? '. Cliquez « Créer la playlist Deezer ».' : '.');
       $('create-playlist').disabled = !found;
-      state('Conversation terminée.');
+      if (typeof reloadConversationData === 'function') await reloadConversationData(); // The summary is about this one.
+      state('Conversation terminée. Générez son résumé partageable ci-dessous.');
     } catch (error) {
       liveFail(error);
       state('Conversation terminée (non enregistrée).');

@@ -221,6 +221,12 @@ class VoiceBackend:
         from culture_guide import guide_turn
         return guide_turn(self.llm, self.model, turns, system, rate_limit_wait=0)
 
+    def summarize(self, record, constraints, persona, variant, language, language_name):
+        """Shareable summary (make_summary/) of a conversation; a template when Gemini isn't configured."""
+        from summary import summarize
+        client = self.llm if (self.gemini_key or self._llm is not None) else None
+        return summarize(client, self.model, record, constraints, persona, variant, language, language_name)
+
     def export(self, turns):
         """JSON export (turns + playlist) of a live Culture Guide conversation."""
         from culture_guide import export

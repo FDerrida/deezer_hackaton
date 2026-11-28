@@ -291,14 +291,14 @@ def design_persona(client, model, description, catalog, rate_limit_wait=0):
             'custom': True, 'description': description[:500]}
 
 
-def persona_voice(agent_dir, language):
-    """Gradium voice id of the selected persona for `language` ('en', 'fr'…), or '' (default voice)."""
+def persona_voice(agent_dir, language, key=None):
+    """Gradium voice id of the selected persona (or persona `key`) for `language` ('en', 'fr'…), or ''."""
     try:
         data = json.loads((Path(agent_dir) / 'AGENTS_personas.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return ''
     personas = data.get('personas') if isinstance(data, dict) and isinstance(data.get('personas'), dict) else {}
-    persona = personas.get(data.get('selected_persona') or '') or {}
+    persona = personas.get(key or data.get('selected_persona') or '') or {}
     voices = persona.get('voices') if isinstance(persona.get('voices'), dict) else {}
     choice = voices.get(language) or {}
     voice_id = choice.get('voice_id') if isinstance(choice, dict) else ''
@@ -441,7 +441,7 @@ def context_profile(path, limit=30):
             + '; '.join(songs[:limit])]
 
 
-def to_home_format(result):
+def to_home_format(result, language='en'):
     """Convert an export to the home page's discussion format (examples/*/…_discussion.json):
     messages with structured `recommendations` that its playlist builder reads."""
     messages = []
@@ -459,7 +459,7 @@ def to_home_format(result):
     return {
         'conversation_id': 'live_' + result['created_at'].replace(':', '').replace('-', '')[:15],
         'title': result['playlist']['name'],
-        'language': 'en',
+        'language': language,
         'description': result['playlist']['description'] or 'A live Culture Guide conversation from /talk.',
         'messages': messages,
         'playlist_generation': {

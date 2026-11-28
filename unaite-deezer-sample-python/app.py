@@ -19,6 +19,8 @@ from tls import https_handler
 from voice import VoiceBackend, VoiceError, build_system_prompt
 from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build_guide_prompt, design_persona, persona_voice, context_profile, save_export, to_home_format
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
+from summary import label as summary_label, load_constraints, load_persona, playlist_from_conversation
+from summary import summarize as summarize_conversation
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -121,6 +123,7 @@ class Session:
     lock: threading.RLock = field(default_factory=threading.RLock)
     talk_system: str = ''
     talk_voice: str = ''
+    talk_language: str = 'en'
     talk_mode: str = ''
     talk_messages: list = field(default_factory=list)
     talk_history: list = field(default_factory=list)  # The last finished guide conversation, for Continuer.
@@ -435,7 +438,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         name, payload = body.get('example'), body.get('request')
         if (not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_-]+', name)
                 or not isinstance(payload, dict)
-                or set(payload) - {'persona', 'conversation', 'playlist', 'context_tracks', 'variant'}):
+                or set(payload) - {'persona', 'conversation', 'playlist', 'context_tracks', 'variant', 'language'}):
             return error('invalid_request', 400)
         persona = payload.get('persona')
         if not isinstance(persona, str) or len(persona) > 100:
@@ -468,10 +471,46 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         directory = data_dir('make_summary')
         if not directory.is_dir():
             return error('not_found', 404)
-        record = {'example': name, **payload, 'variant': variant}
+        language = payload.get('language') or conversation.get('language') or 'en'
+        if language not in LANGUAGES:
+            return error('invalid_request', 400)
+        record = {'example': name, **payload, 'variant': variant, 'language': language}
         (directory / 'summary_request.json').write_text(
             json.dumps(record, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-        return jsonify(saved=True, playlist_size=len(playlist))
+        # Write the summary itself (Gemini, checked against summary_constraints.json; template otherwise).
+        playlist = [{'artist': item.get('artist', ''), 'track': item['track'],
+                     'deezer_track_id': item.get('deezer_track_id', ''), 'reason': item.get('reason', '')}
+                    for item in playlist if item.get('track', '').strip()]
+        if not playlist:  # Not matched on Deezer yet: the conversation's own recommendations.
+            playlist = playlist_from_conversation(conversation)
+        persona_data, persona_key = load_persona(agent_dir, persona)
+        constraints = load_constraints(directory / 'summary_constraints.json')
+        source = {**record, 'playlist': playlist}
+        args = (source, constraints, persona_data, variant, language, LANGUAGES[language])
+        try:
+            result = voice.summarize(*args) if hasattr(voice, 'summarize') else summarize_conversation(None, '', *args)
+        except VoiceError:
+            result = summarize_conversation(None, '', *args)
+        # A 30-second preview per checkpoint, for the narration's background music without a Deezer login.
+        lookups = [{'title': c['track'], 'artist': c['artist']} for c in result['checkpoints']]
+        try:
+            resolve_tracks(lookups, catalog)
+        except Exception:  # The catalogue is optional here: the summary is still valid without previews.
+            lookups = [{} for _ in lookups]
+        checkpoints = []
+        for item, found in zip(result['checkpoints'], lookups):
+            deezer = found.get('deezer') or {}
+            checkpoints.append({'artist': item['artist'], 'track': item['track'], 'label': summary_label(item),
+                                'deezer_track_id': item.get('deezer_track_id') or str(deezer.get('id') or ''),
+                                'preview': deezer.get('preview', '')})
+        voice_id = persona_voice(agent_dir, language, persona_key) or getattr(voice, 'voice_id', '')
+        output = {'example': name, 'variant': variant, 'language': language, 'persona': persona_key,
+                  'source': result['source'], 'summary': result['text'], 'checkpoints': checkpoints}
+        (directory / 'summary_result.json').write_text(
+            json.dumps(output, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        return jsonify(saved=True, playlist_size=len(playlist), variant=variant, language=language,
+                       persona=persona_key, personaName=persona_data.get('name', ''), source=result['source'],
+                       summary=result['text'], checkpoints=checkpoints, voiceId=voice_id)
 
     @app.get('/app.js')
     def javascript():
@@ -493,6 +532,10 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     @app.get('/guide-live.js')
     def guide_live_js():
         return send_file(root / 'public/guide-live.js', mimetype='text/javascript')
+
+    @app.get('/summary-voice.js')
+    def summary_voice_js():
+        return send_file(root / 'public/summary-voice.js', mimetype='text/javascript')
 
     @app.get('/talk-worklet.js')
     def talk_worklet():
@@ -686,7 +729,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                 # Also publish it in the home page's format, so its Conversation section shows it.
                 if (examples_dir() / LIVE_EXAMPLE).is_dir():
                     (examples_dir() / LIVE_EXAMPLE / 'live_culture_guide_discussion.json').write_text(
-                        json.dumps(to_home_format(result), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                        json.dumps(to_home_format(result, session.talk_language), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
             except (VoiceError, OSError):
                 return error('save_failed', 502)
             session.talk_history = list(turns)  # Kept so the listener can continue it later.
@@ -726,7 +769,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             cue = '(The listener just joined. Start the conversation.)'
         with session.talk_lock:
             session.talk_system, session.talk_voice, session.talk_messages = system, voice_id, previous
-            session.talk_mode = mode
+            session.talk_mode, session.talk_language = mode, language
         return converse(session, cue, hidden=True)
 
     def last_saved_turns(limit=40):
@@ -778,12 +821,14 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
     def voice_speak():
         if not voice.available:
             return error('voice_not_configured', 400)
-        body = voice_body('text')
+        body = voice_body('text', 'voiceId')
         text = body.get('text') if body else None
-        if not isinstance(text, str) or not text.strip() or len(text) > MAX_UTTERANCE:
+        voice_id = body.get('voiceId', '') if body else ''
+        if (not isinstance(text, str) or not text.strip() or len(text) > MAX_UTTERANCE
+                or not isinstance(voice_id, str) or (voice_id and not VOICE_ID.fullmatch(voice_id))):
             return error('invalid_request', 400)
         try:
-            audio = voice.speak(text.strip(), g.session.talk_voice or None)
+            audio = voice.speak(text.strip(), voice_id or g.session.talk_voice or None)
         except VoiceError:
             return error('voice_failed', 502)
         return Response(audio, mimetype='audio/wav')

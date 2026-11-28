@@ -8,6 +8,7 @@
 <script src="/app.js" defer></script>
 <script src="/voice-engine.js" defer></script>
 <script src="/guide-live.js" defer></script>
+<script src="/summary-voice.js" defer></script>
 </head>
 <body>
 <main>
@@ -75,13 +76,16 @@
 </section>
 <section aria-labelledby="summary-title">
 <h2 id="summary-title">Résumé partageable</h2>
-<p id="summary-status" role="status">Transformez la conversation en récit de voyage, prêt pour une story Instagram.</p>
-<div class="actions">
+<p id="summary-status" role="status">Transformez la conversation en récit de voyage, à partager en story ou avec vos amis Deezer.</p>
+<div class="actions live-controls">
+<label for="summary-variant">Format <select id="summary-variant"><option value="story">Story publique (moins de 30 s)</option><option value="friends">Amis Deezer (détaillé)</option></select></label>
 <button id="generate-summary" disabled>Générer le résumé</button>
+<button id="play-summary" type="button" class="secondary" disabled>▶ Écouter le résumé</button>
+<button id="stop-summary" type="button" class="secondary" hidden>■ Arrêter</button>
 <button id="copy-summary" class="secondary" disabled>Copier le texte</button>
 </div>
 <div id="summary-output" class="summary-output" hidden></div>
-<p class="hint">Contraintes (make_summary/summary_constraints.json) : lecture en moins de 30 secondes, playlist de la discussion incluse, rédigé à la 3e personne comme un récit de voyage, format story Instagram. Le texte affiché est un brouillon ; la requête complète (conversation, playlist, persona, contexte) est enregistrée dans make_summary/summary_request.json pour votre LLM.</p>
+<p class="hint">Contraintes (make_summary/summary_constraints.json) : récit de voyage à la 3e personne, dans le style du persona choisi, avec chaque titre de la playlist en étape musicale « [Artiste — Titre] ». Story : publique, moins de 30 s (moins de 90 mots). Amis Deezer : détaillé, avec les raisons des recommandations et votre contexte musical. « Écouter » lit le résumé avec la voix du persona ; la musique de fond change à chaque étape et ne s’arrête jamais. Requête : make_summary/summary_request.json · résultat : make_summary/summary_result.json.</p>
 </section>
 <section aria-labelledby="player-title" class="player-bar">
 <h2 id="player-title">Lecteur</h2>

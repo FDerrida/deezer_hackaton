@@ -189,7 +189,7 @@ class VoiceRouteTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         (root / 'public').mkdir()
-        for name in ['index.html', 'voice-engine.js', 'guide-live.js', 'talk-worklet.js']:
+        for name in ['index.html', 'voice-engine.js', 'guide-live.js', 'talk-worklet.js', 'summary-voice.js']:
             (root / 'public' / name).write_text('fixture')
         self.pipe_calls = []
         self.voice = FakeVoice()
@@ -412,11 +412,42 @@ class VoiceRouteTests(unittest.TestCase):
         csrf = self.csrf()
         big = {'persona': 'music_dj', 'conversation': {'messages': [{'content': 'x' * 1000}] * 100},
                'playlist': [], 'context_tracks': []}  # > 64 KiB
-        self.assertEqual(self.post('/api/summary', {'example': 'example_1', 'request': big}, csrf).get_json(),
-                         {'saved': True, 'playlist_size': 0})
+        data = self.post('/api/summary', {'example': 'example_1', 'request': big}, csrf).get_json()
+        self.assertEqual((data['saved'], data['playlist_size'], data['variant'], data['source']), (True, 0, 'story', 'draft'))
         saved = json.loads((Path(self.directory.name) / 'make_summary' / 'summary_request.json').read_text())
         self.assertEqual(saved['example'], 'example_1')
+        self.assertEqual(self.post('/api/summary', {'example': 'example_1', 'request': {**big, 'variant': 'x'}}, csrf).status_code, 400)
+        self.assertEqual(self.post('/api/summary', {'example': 'example_1', 'request': {**big, 'language': 'xx'}}, csrf).status_code, 400)
         self.assertEqual(self.post('/api/summary', {'example': '../x', 'request': {}}, csrf).status_code, 400)
+
+    def test_summary_route_writes_the_summary_with_checkpoints_previews_and_persona_voice(self):
+        root = Path(self.directory.name)
+        (root / 'examples' / 'example_1').mkdir(parents=True)
+        (root / 'make_summary').mkdir()
+        (root / 'deezer_music_agent').mkdir()
+        (root / 'deezer_music_agent' / 'AGENTS_personas.json').write_text(json.dumps({
+            'selected_persona': 'music_dj', 'personas': {'music_dj': {
+                'name': 'Music DJ', 'style': 'Energetic', 'voices': {'fr': {'voice_id': 'rqqeErpASHVQXHDd', 'name': 'Baptiste'}}}}}))
+        conversation = {'title': 'Discovering The Beatles', 'language': 'fr', 'messages': [
+            {'role': 'user', 'content': 'Hey'},
+            {'role': 'assistant', 'content': 'George!', 'recommendations': [
+                {'artist': 'The Beatles', 'track': 'Something', 'reason': 'George wrote it.', 'action': 'play',
+                 'playlist_eligible': True}]}]}
+        data = self.post('/api/summary', {'example': 'example_1', 'request': {
+            'persona': 'music_dj', 'variant': 'friends', 'conversation': conversation, 'playlist': [],
+            'context_tracks': [{'artist': 'Daft Punk', 'track': 'One More Time', 'deezer_track_id': '3135553'}]}}).get_json()
+        self.assertIn('[The Beatles — Something]', data['summary'])  # From the conversation when nothing was matched yet.
+        self.assertTrue(data['summary'].endswith('Partagé uniquement avec les amis Deezer.'))
+        self.assertEqual((data['language'], data['persona'], data['personaName'], data['voiceId']),
+                         ('fr', 'music_dj', 'Music DJ', 'rqqeErpASHVQXHDd'))
+        self.assertEqual(data['checkpoints'], [{'artist': 'The Beatles', 'track': 'Something', 'label': 'The Beatles — Something',
+                                                'deezer_track_id': '116348454',
+                                                'preview': 'https://cdnt-preview.dzcdn.net/api/1/1/a/b/c/0/x.mp3?hdnea=1'}])
+        result = json.loads((root / 'make_summary' / 'summary_result.json').read_text(encoding='utf-8'))
+        self.assertEqual((result['variant'], result['summary']), ('friends', data['summary']))
+        narrator = self.client.get('/summary-voice.js', base_url=ORIGIN)
+        self.assertEqual((narrator.status_code, narrator.mimetype), (200, 'text/javascript'))
+        narrator.close()
 
     def test_continue_resumes_previous_conversation(self):
         csrf = self.csrf()

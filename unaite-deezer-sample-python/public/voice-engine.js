@@ -195,7 +195,8 @@
     // ---- Speaking (streaming) ----
     // Connect the TTS socket early, while the reply is still being generated.
     async openSpeech() {
-      const {token, voiceId} = await this.token();
+      const {token, voiceId: sessionVoice} = await this.token();
+      const voiceId = this.voiceId || sessionVoice; // `engine.voiceId` picks a voice (e.g. the summary's narrator).
       const url = new URL(TTS_URL);
       url.searchParams.set('token', token);
       const ws = new WebSocket(url);
@@ -274,7 +275,7 @@
     }
 
     async speakWav(text) {
-      const response = await this.post('/api/voice/speak', {text}, {raw: true});
+      const response = await this.post('/api/voice/speak', {text, ...(this.voiceId ? {voiceId: this.voiceId} : {})}, {raw: true});
       const blob = response.blob ? await response.blob() : response;
       const url = URL.createObjectURL(blob);
       try {
