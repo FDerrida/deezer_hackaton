@@ -74,14 +74,15 @@ Pitch format (staff message): one session from 14:00 in the cafeteria. 4 minutes
 
 ## Slide text (for the pitch deck)
 
-1. **Culture** — Every song carries a culture. We rarely hear it.
-2. **Belief** — Music is art. Art is culture.
-3. **Swipe** — The story continues. The music follows. *(live demo)*
-4. **Talk** — And I can ask. Out loud. *(live demo)*
-5. **Made for you** — It knows what I love. *(live demo)*
-6. **Share** — My friend gets the story too. *(live demo)*
-7. **Come back** — Tomorrow, the dig continues. *(live demo)*
-8. **Why Deezer** — A reason to open the app.
-9. **How** — Three pieces, working live: Deezer, Gemini with Google Search, Gradium voice.
-10. **Close** — Don't just listen. Dig.
-11. **Questions** — If they ask…
+1. **Culture** — Music is art. Art has stories. → *Dig tells you the story behind the song.*
+2. **Daily Dig** — Every day, one story from your music. *(live demo)*
+3. **Dig** — Dig into the song you're playing. *(live demo)*
+4. **Stories** — Swipe through its stories. *(live demo)*
+5. **Sources** — Every story shows its source. *(live demo)*
+6. **Dig deeper** — Dig deeper. Talk to your guide. *(live demo)*
+7. **Your trail** — See the trail of your dig. *(live demo)*
+8. **Share** — Share it with a friend. *(live demo)*
+9. **Your guide** — A guide shaped by your Flow and your taste. *(live demo)*
+10. **Purpose** — Music carries what a society lives through. → *Dig links the song to its moment.*
+11. **For partners** — Dig is open to the music world. → *Artists and labels add their own stories.* → *Music media bring verified coverage.* (vision, not built)
+12. **Questions** — Your turn to dig. → *Any questions?*

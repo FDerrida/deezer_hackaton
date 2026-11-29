@@ -74,14 +74,15 @@ Format du pitch (message du staff) : une seule session à partir de 14 h à la c
 
 ## Texte des slides (pour le pitch deck)
 
-1. **Culture** — Chaque titre porte une culture. On l'entend rarement.
-2. **Conviction** — La musique est un art. L'art, c'est la culture.
-3. **Swipe** — L'histoire continue. La musique suit. *(démo en direct)*
-4. **Voix** — Et je peux demander. À voix haute. *(démo en direct)*
-5. **Pour moi** — Il sait ce que j'aime. *(démo en direct)*
-6. **Partage** — Mon ami reçoit l'histoire aussi. *(démo en direct)*
-7. **Retour** — Demain, le dig continue. *(démo en direct)*
-8. **Pourquoi Deezer** — Une raison d'ouvrir l'appli.
-9. **Comment** — Trois briques, en direct : Deezer, Gemini avec Google Search, la voix Gradium.
-10. **Conclusion** — N'écoute pas seulement. Creuse.
-11. **Questions** — Si on nous demande…
+1. **Culture** — La musique est un art. L'art a des histoires. → *Dig te raconte l'histoire derrière le titre.*
+2. **Daily Dig** — Chaque jour, une histoire de ta musique. *(démo en direct)*
+3. **Dig** — Creuse le titre que tu écoutes. *(démo en direct)*
+4. **Histoires** — Fais défiler ses histoires. *(démo en direct)*
+5. **Sources** — Chaque histoire montre sa source. *(démo en direct)*
+6. **Plus loin** — Va plus loin. Parle à ton guide. *(démo en direct)*
+7. **Ton parcours** — Retrouve le parcours de ton dig. *(démo en direct)*
+8. **Partage** — Partage-le avec un ami. *(démo en direct)*
+9. **Ton guide** — Un guide façonné par ton Flow et tes goûts. *(démo en direct)*
+10. **Le sens** — La musique porte ce qu'une société traverse. → *Dig relie le titre à son époque.*
+11. **Partenaires** — Dig est ouvert au monde de la musique. → *Artistes et labels ajoutent leurs histoires.* → *Les médias musicaux apportent des sources vérifiées.* (vision, pas construit)
+12. **Questions** — À vous de creuser. → *Des questions ?*

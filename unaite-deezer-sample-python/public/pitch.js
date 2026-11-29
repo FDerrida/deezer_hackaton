@@ -71,7 +71,7 @@ function render() {
   $('bar').replaceChildren(...BEATS.map((b, i) => { const s = document.createElement('i'); s.className = (b.demo ? 'demo ' : '') + (i <= index ? 'on' : ''); return s; }));
   for (const [i, li] of [...$('list').children].entries()) li.firstChild.classList.toggle('on', i === index);
   $('list').children[index]?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  if (typeof deck !== 'undefined' && deck) { soloNow(); paintTitle(); }
+  if (typeof deck !== 'undefined' && deck) { soloNow(); paintTitle(); paintMore(); }
   $('beat-count').textContent = `${index + 1} / ${BEATS.length}`; $('beat-prev').disabled = index === 0; $('beat-next').disabled = index === BEATS.length - 1;
   $('prev').disabled = index === 0; $('next').disabled = index === BEATS.length - 1;
   $('dir-fill').style.transform = `scaleX(${(index + 1) / BEATS.length})`; // the thin progress line in director mode
@@ -534,7 +534,7 @@ function onKey(event) {
   const key = event.key, panelOpen = !$('check').hidden || !$('qa').hidden;
   if (key === 'Escape') { if (panelOpen) { toggleChecks(false); toggleQa(false); } else if (directing) stopPitch(); return; }
   if (event.target.closest?.('input, textarea, [contenteditable]') || event.metaKey || event.ctrlKey || event.altKey) return; // typing
-  if (!directing) { if (key === 'ArrowRight') go(index + 1); if (key === 'ArrowLeft') go(index - 1); return; }
+  if (!directing) { if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') { event.preventDefault(); stepBeat(1); } if (key === 'ArrowLeft' || key === 'PageUp') stepBeat(-1); return; }
   if (panelOpen) return; // while a panel is open, keys belong to the panel
   if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') { event.preventDefault(); if (!event.repeat) dirNext(); }
   else if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); if (!event.repeat) dirBack(); }
@@ -622,13 +622,29 @@ $('rec-save').onclick = () => { let n = 0; try { n = $('app').contentWindow.save
 $('rec-use').onclick = () => { try { localStorage.setItem('dig-recorded-on', localStorage.getItem('dig-recorded-on') === '1' ? '0' : '1'); } catch { return; } recState(); };
 recState();
 // The presenter moves the text by hand: click the phrase or the → under it to go on, ← to go back.
-const stepBeat = by => { if (directing || editing) return; go(index + by); };
+let shown = 0, shownAt = -1;
+const MORE_INKS = ['#a238ff', '#7aefec', '#ff5fa2'];
+function paintMore() {
+  if (shownAt !== index) { shownAt = index; shown = 0; }
+  const lines = (typeof deck !== 'undefined' && deck && deck[index]?.more) || [], box = $('more');
+  if (editing) { box.textContent = lines.join('\n'); box.hidden = false; return; }
+  box.hidden = !lines.length;
+  box.replaceChildren(...lines.map((line, i) => { const el = document.createElement('p'); el.textContent = line; el.style.color = (i === 0 && deck[index].accent) || MORE_INKS[i % MORE_INKS.length]; el.className = i < shown ? 'in' : ''; return el; }));
+}
+const stepBeat = by => {
+  if (directing || editing) return;
+  const lines = (deck[index]?.more || []).length;
+  if (by > 0 && shown < lines) { shown += 1; paintMore(); return; }   // first the next coloured line, then the next slide
+  if (by < 0 && shown > 0) { shown -= 1; paintMore(); return; }
+  go(index + by);
+};
 $('beat-next').onclick = () => stepBeat(1); $('beat-prev').onclick = () => stepBeat(-1);
 $('title').onclick = () => stepBeat(1);
 // ---- edit the slide text on the page (saved in this browser), phone home, and presentation mode ----
 let editing = false;
 function setEditing(on) {
   editing = on; document.body.classList.toggle('editing', on);
+  $('more').contentEditable = on ? 'plaintext-only' : 'false'; if (on && $('more').contentEditable !== 'plaintext-only') $('more').contentEditable = 'true';
   for (const id of ['title', 'when']) { $(id).contentEditable = on ? 'plaintext-only' : 'false'; if (on && $(id).contentEditable !== 'plaintext-only') $(id).contentEditable = 'true'; }
   $('edit-text').textContent = on ? L('Done editing', 'Terminer') : L('Edit text', 'Modifier le texte'); $('edit-text').classList.toggle('on', on);
   for (const id of ['edit-reset', 'slide-add', 'slide-del', 'slide-solo', 'slides-reset']) $(id).hidden = !on;
@@ -636,16 +652,43 @@ function setEditing(on) {
 }
 // ---- the presenter's own deck: slides can be reworded, added and deleted. Saved in this browser, per language. ----
 const ORIG = { beats: BEATS.map(b => ({ ...b })), fr: BEATS_FR.map(b => [...b]), direct: DIRECT.map(d => d) };
-const deckKey = () => 'pitch-deck-' + LANG;
+const deckKey = () => 'pitch-deck3-' + LANG;
+// The agreed story of the pitch. `more` lines appear one by one, in colour, each time the presenter moves forward.
+const DECK = {
+  en: [
+    { solo: true, src: 1, name: 'Culture', title: 'Music is art. Art has stories.', more: ['Dig tells you the story behind the song.'] },
+    { src: 6, name: 'Daily Dig', title: 'Every day, one story from your music.' },
+    { src: 0, name: 'Dig', title: 'Dig into the song you’re playing.' },
+    { src: 2, name: 'Stories', title: 'Swipe through its stories.' },
+    { src: null, name: 'Sources', title: 'Every story shows its source.' },
+    { src: 3, name: 'Dig deeper', title: 'Dig deeper. Talk to your guide.' },
+    { src: null, name: 'Your trail', title: 'See the trail of your dig.' },
+    { src: 5, name: 'Share', title: 'Share it with a friend.' },
+    { src: 4, name: 'Your guide', title: 'A guide shaped by your Flow and your taste.' },
+    { solo: true, src: null, name: 'Purpose', title: 'Music carries what a society lives through.', more: ['Dig links the song to its moment.'] },
+    { solo: true, src: null, name: 'For partners', title: 'Dig is open to the music world.', more: ['Artists and labels add their own stories.', 'Music media bring verified coverage.'] },
+    { solo: true, src: 10, name: 'Questions', title: 'Your turn to dig.', more: ['Any questions?'] },
+  ],
+  fr: [
+    { solo: true, src: 1, name: 'Culture', title: 'La musique est un art. L’art a des histoires.', more: ['Dig te raconte l’histoire derrière le titre.'] },
+    { src: 6, name: 'Daily Dig', title: 'Chaque jour, une histoire de ta musique.' },
+    { src: 0, name: 'Dig', title: 'Creuse le titre que tu écoutes.' },
+    { src: 2, name: 'Histoires', title: 'Fais défiler ses histoires.' },
+    { src: null, name: 'Sources', title: 'Chaque histoire montre sa source.' },
+    { src: 3, name: 'Plus loin', title: 'Va plus loin. Parle à ton guide.' },
+    { src: null, name: 'Ton parcours', title: 'Retrouve le parcours de ton dig.' },
+    { src: 5, name: 'Partage', title: 'Partage-le avec un ami.' },
+    { src: 4, name: 'Ton guide', title: 'Un guide façonné par ton Flow et tes goûts.' },
+    { solo: true, src: null, name: 'Le sens', title: 'La musique porte ce qu’une société traverse.', more: ['Dig relie le titre à son époque.'] },
+    { solo: true, src: null, name: 'Partenaires', title: 'Dig est ouvert au monde de la musique.', more: ['Artistes et labels ajoutent leurs histoires.', 'Les médias musicaux apportent des sources vérifiées.'] },
+    { solo: true, src: 10, name: 'Questions', title: 'À vous de creuser.', more: ['Des questions ?'] },
+  ],
+};
 let deck = null; try { deck = JSON.parse(localStorage.getItem(deckKey()) || 'null'); } catch { deck = null; }
-if (!Array.isArray(deck) || !deck.length) deck = ORIG.beats.map((b, i) => { // start from the built-in slides, with any earlier edits
-  const own = edits[LANG + ':' + i] || {}; return { solo: i === 0, src: i, name: own.name || (LANG === 'fr' ? ORIG.fr[i][0] : b.name), title: own.title || (LANG === 'fr' ? ORIG.fr[i][1] : b.title) }; });
+if (!Array.isArray(deck) || !deck.length) deck = DECK[LANG === 'fr' ? 'fr' : 'en'].map(d => ({ ...d, more: [...(d.more || [])] }));
 edits = {};
 if (!deck.some(d => 'solo' in d)) deck[0].solo = true;
-{ // the opening line changed: a saved deck that still has the old, unedited opening gets the new one
-  const first = deck.find(d => d.src === 0), olds = ['Everyone here knows this song. Nobody here knows this.', 'Tout le monde ici connaît ce titre. Personne ne connaît ça.'];
-  if (first && olds.includes(first.title)) { first.title = LANG === 'fr' ? ORIG.fr[0][1] : ORIG.beats[0].title; first.name = 'Culture'; }
-} // a deck saved before text-only slides existed: the first slide is the announcement
+ // a deck saved before text-only slides existed: the first slide is the announcement
 function saveDeck() { try { localStorage.setItem(deckKey(), JSON.stringify(deck)); } catch { /* not saved */ } }
 function applyDeck() { // the page reads BEATS, BEATS_FR and DIRECT by position: rebuild them in the deck's order
   const blank = { at: '', say: '', act: '', note: '', demo: false };
@@ -672,17 +715,19 @@ function buildSwatches() {
 }
 function soloNow() { const on = !directing && !!deck[index]?.solo; document.body.classList.toggle('solo', on); $('slide-solo').textContent = L('Text only: ', 'Texte seul : ') + (deck[index]?.solo ? L('on', 'oui') : L('off', 'non')); }
 function keepEdit() { const d = deck[index]; if (!d) return; d.title = $('title').textContent.trim(); d.name = $('when').textContent.trim(); BEATS[index].title = d.title; BEATS[index].name = d.name; BEATS_FR[index][0] = d.name; BEATS_FR[index][1] = d.title; saveDeck(); }
+$('more').addEventListener('input', () => { deck[index].more = $('more').innerText.split('\n').map(s => s.trim()).filter(Boolean); saveDeck(); });
+$('more').addEventListener('keydown', event => { if (editing) event.stopPropagation(); });
 $('title').addEventListener('input', keepEdit); $('when').addEventListener('input', keepEdit);
 for (const id of ['title', 'when']) $(id).addEventListener('keydown', event => { if (!editing) return; event.stopPropagation(); if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); } });
 $('edit-text').onclick = () => setEditing(!editing);
 $('edit-reset').textContent = L('Reset this slide', 'Réinitialiser cette slide');
-$('edit-reset').onclick = () => { const d = deck[index], i = d.src; if (i == null || !ORIG.beats[i]) return; d.name = LANG === 'fr' ? ORIG.fr[i][0] : ORIG.beats[i].name; d.title = LANG === 'fr' ? ORIG.fr[i][1] : ORIG.beats[i].title; saveDeck(); applyDeck(); };
+$('edit-reset').onclick = () => { const base = DECK[LANG === 'fr' ? 'fr' : 'en'][index]; if (!base) return; Object.assign(deck[index], { name: base.name, title: base.title, more: [...(base.more || [])] }); delete deck[index].color; delete deck[index].accent; saveDeck(); applyDeck(); };
 $('slide-add').textContent = L('+ Add slide', '+ Ajouter une slide'); $('slide-del').textContent = L('Delete slide', 'Supprimer la slide'); $('slides-reset').textContent = L('Reset all slides', 'Tout réinitialiser');
 $('slide-add').onclick = () => { deck.splice(index + 1, 0, { src: null, name: L('New', 'Nouveau'), title: L('Your text here', 'Ton texte ici') }); saveDeck(); index += 1; applyDeck(); if (editing) { $('title').focus(); document.getSelection()?.selectAllChildren($('title')); } };
 buildSwatches();
 $('slide-solo').onclick = () => { deck[index].solo = !deck[index].solo; saveDeck(); soloNow(); };
 $('slide-del').onclick = () => { if (deck.length < 2) return; deck.splice(index, 1); saveDeck(); applyDeck(); };
-$('slides-reset').onclick = () => { try { localStorage.removeItem(deckKey()); localStorage.removeItem('pitch-edits'); } catch { /* nothing saved */ } location.reload(); };
+$('slides-reset').onclick = () => { try { localStorage.removeItem(deckKey()); localStorage.removeItem('pitch-deck-' + LANG); localStorage.removeItem('pitch-edits'); } catch { /* nothing saved */ } location.reload(); };
 $('phone-home').textContent = L('Phone: home', 'Téléphone : accueil');
 $('phone-home').onclick = () => { try { const phone = $('app').contentWindow; phone.closeShare?.(); phone.stopVoice(); phone.stopMusic(); phone.show('home'); } catch { $('app').src = '/dig'; } };
 function setPresent(on) { document.body.classList.toggle('present', on); $('present-exit').hidden = !on; if (on) { setEditing(false); toggleChecks(false); } }

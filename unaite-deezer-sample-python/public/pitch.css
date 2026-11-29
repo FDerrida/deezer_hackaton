@@ -321,3 +321,13 @@ body.solo:not(.director) .beat-nav { justify-content: center; }
 .swatches span:first-child { margin-left: 0; }
 .swatches button { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #ffffff55; cursor: pointer; padding: 0; }
 .swatches button:hover { transform: scale(1.2); border-color: #fff; }
+
+/* extra lines under the phrase: they come in one by one, in colour */
+.more { display: grid; gap: 6px; margin: 4px 0 10px; }
+.more[hidden] { display: none; }
+.more p { margin: 0; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-size: clamp(24px, 3.1vw, 58px); opacity: 0; transform: translateY(14px); transition: opacity .5s ease, transform .6s cubic-bezier(.2, .8, .2, 1); text-wrap: balance; }
+.more p.in { opacity: 1; transform: none; }
+body.solo:not(.director) .more p { font-size: clamp(30px, 4.2vw, 80px); }
+body.editing .more { white-space: pre-line; outline: 1px dashed #c79bff; outline-offset: 6px; border-radius: 6px; min-height: 1.4em; font-weight: 700; font-size: 22px; color: #c79bff; cursor: text; }
+body.editing .more:empty::before { content: "Extra lines, one per line (they appear one by one)"; opacity: .5; }
+body.director .more { display: none; }
