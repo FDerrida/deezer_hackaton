@@ -21,7 +21,7 @@ from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from summary import label as summary_label, load_constraints, load_persona, playlist_from_conversation
 from summary import summarize as summarize_conversation
-from dig_research import research as dig_research
+from dig_research import research as dig_research, answer as dig_answer, next_song as dig_next_song
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -854,6 +854,45 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         except VoiceError:
             return error('voice_failed', 502)
 
+    def dig_sourced(make):
+        """Runs one search-grounded request, asking the fast model up to three times before giving up."""
+        for attempt in range(3):
+            try:
+                result = make(voice.model)
+                if result:
+                    return result
+            except Exception as exc:
+                log.warning('Dig search failed (%s): %s', type(exc).__name__, str(exc)[:160])
+        return None
+
+    @app.post('/api/dig/ask')
+    def dig_ask():
+        """A sourced answer to a listener's question about the song they are exploring."""
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        body = voice_body('subject', 'question', 'language', 'guide') or {}
+        guide = body.get('guide', '')
+        guide = guide.strip()[:300] if isinstance(guide, str) else ''
+        subject, question, language = body.get('subject'), body.get('question'), body.get('language', 'en')
+        if (not isinstance(subject, str) or not 2 <= len(subject.strip()) <= 200 or not isinstance(question, str)
+                or not 2 <= len(question.strip()) <= 300 or language not in LANGUAGES):
+            return error('invalid_request', 400)
+        card = dig_sourced(lambda model: dig_answer(voice.llm, model, subject.strip(), question.strip(), LANGUAGES[language], guide=guide))
+        return jsonify(card) if card else error('research_failed', 502)
+
+    @app.post('/api/dig/next')
+    def dig_next():
+        """One song with a documented link to the current one, with the pages that confirm it."""
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        body = voice_body('subject', 'language', 'avoid') or {}
+        subject, language, avoid = body.get('subject'), body.get('language', 'en'), body.get('avoid', [])
+        if (not isinstance(subject, str) or not 2 <= len(subject.strip()) <= 200 or language not in LANGUAGES
+                or not isinstance(avoid, list) or len(avoid) > 30 or not all(isinstance(a, str) and len(a) <= 160 for a in avoid)):
+            return error('invalid_request', 400)
+        song = dig_sourced(lambda model: dig_next_song(voice.llm, model, subject.strip(), LANGUAGES[language], avoid=avoid))
+        return jsonify(song) if song else error('research_failed', 502)
+
     @app.get('/api/dig/image')
     def dig_image():
         """A freely licensed picture of a person or place named on a card, from Wikipedia, with its page for credit."""
@@ -881,9 +920,14 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         """Story cards for DeezerDig, written from a live Google search, each with the pages it came from."""
         if not voice.available:
             return error('voice_not_configured', 400)
-        body = voice_body('subject', 'language', 'avoid')
+        body = voice_body('subject', 'language', 'avoid', 'listener', 'seen', 'guide')
         subject = body.get('subject') if body else None
         language, avoid = (body or {}).get('language', 'en'), (body or {}).get('avoid', [])
+        listener = (body or {}).get('listener', '')
+        listener = listener.strip()[:800] if isinstance(listener, str) else ''
+        seen = [x for x in ((body or {}).get('seen') or []) if x in ('SONG', 'SCENE', 'ERA', 'SOUND', 'LOOK', 'RIPPLE', 'WORDS')][:7]
+        guide = (body or {}).get('guide', '')
+        guide = guide.strip()[:300] if isinstance(guide, str) else ''
         if (not isinstance(subject, str) or not 2 <= len(subject.strip()) <= 200 or language not in LANGUAGES
                 or not isinstance(avoid, list) or len(avoid) > 30 or not all(isinstance(a, str) and len(a) <= 120 for a in avoid)):
             return error('invalid_request', 400)
@@ -891,7 +935,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         # The fast model answers in about two seconds but now and then skips the search: ask it up to three times first.
         for model in [voice.model, voice.model, voice.model, 'gemini-3.5-flash']:
             try:
-                cards = dig_research(voice.llm, model, subject.strip(), LANGUAGES[language], avoid=avoid)
+                cards = dig_research(voice.llm, model, subject.strip(), LANGUAGES[language], avoid=avoid, listener=listener, seen=seen, guide=guide)
                 if cards:
                     break
                 log.warning('Dig research on %s returned no sourced card, trying the next model', model)

@@ -43,10 +43,18 @@ Example line:
 SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before."""
 
 
-def research(client, model, subject, language='English', count=6, avoid=()):
+def research(client, model, subject, language='English', count=6, avoid=(), listener='', seen=(), guide=''):
     """Returns a list of {'lens', 'headline', 'text', 'sources': [{'title', 'url'}]} with at least one source each."""
     from google.genai import types
     avoid_line = ('- Do not repeat these stories: ' + '; '.join(avoid) + '\n') if avoid else ''
+    if listener:  # what Deezer knows about this listener (favourites, history, Flow), when the app provides it
+        avoid_line += ('- About this listener: ' + listener + '\n  Choose the angles they would care about, and name one of their'
+                       ' artists only where a real, documented link exists.\n')
+    if seen:      # the dig came here from another song: carry on along the trail instead of starting over
+        avoid_line += ('- The listener has already been through these lenses on the way here: ' + ', '.join(seen)
+                       + '. Start with the lenses they have NOT seen yet, and do not write a SONG card.\n')
+    if guide:     # the guide the listener chose: it changes the voice of the writing, never the facts
+        avoid_line += '- Write TEXT and especially SAY in the voice of this guide: ' + guide + '\n'
     prompt = PROMPT.format(subject=subject, count=count, language=language, avoid=avoid_line)
     response = client.models.generate_content(
         model=model, contents=prompt,
@@ -87,3 +95,58 @@ def research(client, model, subject, language='English', count=6, avoid=()):
     cards = [card for card in cards if card['sources']]
     strong = [card for card in cards if not weak(card['sources'][0])]
     return strong if len(strong) >= 3 else cards    # keep well-sourced cards only, when there are enough of them
+
+
+def _grounded(client, model, prompt):
+    """One search-grounded request. Returns (text, sources) with the press and encyclopedias first."""
+    from google.genai import types
+    response = client.models.generate_content(
+        model=model, contents=prompt,
+        config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())], max_output_tokens=1024))
+    meta = getattr(response.candidates[0], 'grounding_metadata', None) if response.candidates else None
+    sources = []
+    for chunk in getattr(meta, 'grounding_chunks', None) or []:
+        web = getattr(chunk, 'web', None)
+        if web and web.uri and not any(s['url'] == web.uri for s in sources):
+            sources.append({'title': (web.title or '').strip(), 'url': web.uri})
+    sources.sort(key=weak)
+    return (response.text or '').strip(), sources
+
+
+def _fields(text, minimum):
+    """The first line of `text` that has at least `minimum` parts separated by |."""
+    for line in text.split('\n'):
+        parts = [re.sub(r'^[\s*#>\-\d.)]+|[\s*]+$', '', p) for p in line.split('|')]
+        if len(parts) >= minimum and all(parts[:minimum]):
+            return [re.sub(r'\s*\[\d+(?:,\s*\d+)*\]', '', p).strip() for p in parts]
+    return None
+
+
+def answer(client, model, subject, question, language='English', guide=''):
+    """A sourced answer to a listener's question, as one card. None when nothing reliable was found."""
+    text, sources = _grounded(client, model, f"""A listener is exploring the culture around the song {subject}. They ask: "{question}"
+Search the web and answer from what you find. If the search finds nothing reliable, say so plainly in TEXT instead of guessing.
+No invented events, dates or quotes. Nothing about private life. Write in {language}.
+{('Answer in the voice of this guide: ' + guide) if guide else ''}
+Output exactly one line, nothing else:
+HEADLINE (at most five words) | TEXT (one or two short sentences, at most 34 words, built on a concrete fact; keep digits such as 2020) | IMAGE (the one real person, band or place this is about) | SAY (the same answer said out loud to a friend: very short sentences, contractions; in SAY only, numbers as words)
+Never change the names of artists, songs or groups.""")
+    parts = _fields(text, 2)
+    if not parts or not sources:
+        return None
+    return {'headline': parts[0].rstrip('.'), 'text': parts[1], 'image': parts[2] if len(parts) > 2 else '',
+            'say': parts[3] if len(parts) > 3 and len(parts[3]) > 20 else '', 'sources': sources[:3]}
+
+
+def next_song(client, model, subject, language='English', avoid=()):
+    """One real song with a documented link to `subject` (sample, influence, collaborator, rival, same scene)."""
+    skip = ('Not one of these: ' + '; '.join(avoid) + '.\n') if avoid else ''
+    text, sources = _grounded(client, model, f"""Find ONE real, released song with a documented link to the song {subject}:
+a sample, an influence, a collaborator, a rival, an answer song, or the same scene. A different song, by a different lead artist if possible.
+{skip}Search the web to confirm the link. Write REASON in {language}.
+Output exactly one line, nothing else:
+TITLE | MAIN ARTIST | REASON (one short sentence stating the concrete, documented link)""")
+    parts = _fields(text, 3)
+    if not parts or not sources:
+        return None
+    return {'title': parts[0].strip('"“”'), 'artist': parts[1], 'reason': parts[2], 'sources': sources[:3]}

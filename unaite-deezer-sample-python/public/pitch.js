@@ -33,7 +33,7 @@ const BEATS = [
     say: 'About four in ten Deezer subscribers did not open the app this week. They do not lack music. Nothing is calling them back. Dig gives them a reason to return, a reason to share, and a path to artists they did not know.',
     act: '', note: 'The figure is from the hackathon brief: say “about”. Count the three reasons on your fingers: return, share, discover.' },
   { at: '4:40', name: 'How', title: 'Three pieces, working live.',
-    say: 'Everything you saw was live. Deezer gives the listener’s music and the player. Gemini writes the story. Gradium gives the guide its voice and its ears. For artists, this is a new stage: tomorrow they add their own photos and their own words.',
+    say: 'What you saw is the real product, and we can run any part of it live for you. Deezer gives the listener’s music and the player. Gemini writes the story. Gradium gives the guide its voice and its ears. For artists, this is a new stage: tomorrow they add their own stories, about their albums and their tracks, and sell the story with the music. And every source on a card is a door: tomorrow, media, labels and festivals provide verified stories, and one tap on the source takes the listener to them.',
     act: '', note: 'Twenty seconds. Do not explain code. The artist sentence is the vision: say “tomorrow”, because it is not built.' },
   { at: '5:05', name: 'Close', title: 'Don’t just listen. Dig.',
     say: 'Deezer already tells you what to play next. Dig tells you where it comes from. Music is art, art is culture, and now you can live it while you listen. Don’t just listen. Dig.',
@@ -51,7 +51,7 @@ const BEATS_FR = [
   ['Partage', 'Mon ami reçoit l’histoire aussi.', 'Je partage mon dig. Mon ami ne reçoit pas un lien vers un titre. Il reçoit l’histoire, avec la musique, et un geste pour lancer la sienne.'],
   ['Retour', 'Demain, le dig continue.', 'Et demain, Deezer m’attend avec quelque chose : mon dig, là où je me suis arrêté.'],
   ['Pourquoi Deezer', 'Une raison d’ouvrir l’appli.', 'Environ quatre abonnés Deezer sur dix n’ont pas ouvert l’appli cette semaine. Ils ne manquent pas de musique. Rien ne les rappelle. Dig leur donne une raison de revenir, une raison de partager, et un chemin vers des artistes qu’ils ne connaissaient pas.'],
-  ['Comment', 'Trois briques, en direct.', 'Tout ce que vous avez vu était en direct. Deezer donne la musique de l’auditeur et le lecteur. Gemini écrit l’histoire. Gradium donne au guide sa voix et ses oreilles. Pour les artistes, c’est une nouvelle scène : demain, ils ajoutent leurs photos et leurs mots.'],
+  ['Comment', 'Trois briques, en direct.', 'Ce que vous avez vu est le vrai produit, et nous pouvons en lancer n’importe quelle partie en direct. Deezer donne la musique de l’auditeur et le lecteur. Gemini écrit l’histoire. Gradium donne au guide sa voix et ses oreilles. Pour les artistes, c’est une nouvelle scène : demain, ils ajoutent leurs propres histoires, sur leurs albums et leurs titres, et vendent l’histoire avec la musique. Et chaque source sur une carte est une porte : demain, médias, labels et festivals fournissent des histoires vérifiées, et un geste sur la source amène l’auditeur chez eux.'],
   ['Conclusion', 'N’écoute pas seulement. Creuse.', 'Deezer te dit déjà quoi écouter ensuite. Dig te dit d’où ça vient. La musique est un art, l’art c’est la culture, et maintenant tu peux la vivre en écoutant. N’écoute pas seulement. Creuse.'],
   ['Questions', 'Si on nous demande…', 'Est-ce vrai ? Aujourd’hui le guide doit s’appuyer sur des faits documentés et dire quand il n’est pas sûr, et nous avons vérifié nous-mêmes les histoires de cette démo. La suite : appuyer chaque histoire sur des sources fiables et sur ce que fournissent les artistes.'],
 ];
@@ -551,5 +551,15 @@ function artistForward() { // one bubble comes forward and the "Tell your story"
   return true;
 }
 renderQa();
+// ---- recorded cards: replay a dig saved earlier, so the pitch does not depend on a live search ----
+function recState() {
+  let on = false, saved = null; try { on = localStorage.getItem('dig-recorded-on') === '1'; saved = JSON.parse(localStorage.getItem('dig-recorded') || 'null'); } catch { /* none */ }
+  $('rec-use').textContent = L('Recorded cards: ', 'Cartes enregistrées : ') + (on ? L('on', 'oui') : L('off', 'non')) + (saved ? ` (${saved.title}, ${saved.cards.length})` : '');
+  $('rec-use').classList.toggle('on', on);
+}
+$('rec-save').textContent = L('Record this dig', 'Enregistrer ce dig');
+$('rec-save').onclick = () => { let n = 0; try { n = $('app').contentWindow.saveRecordedDig(); } catch { n = 0; } $('rec-save').textContent = n ? L(`Recorded ${n} cards ✓`, `${n} cartes enregistrées ✓`) : L('Open a dig first', 'Ouvre un dig d’abord'); recState(); setTimeout(() => { $('rec-save').textContent = L('Record this dig', 'Enregistrer ce dig'); }, 2500); };
+$('rec-use').onclick = () => { try { localStorage.setItem('dig-recorded-on', localStorage.getItem('dig-recorded-on') === '1' ? '0' : '1'); } catch { return; } recState(); };
+recState();
 applyStage();
 render(); showTime();

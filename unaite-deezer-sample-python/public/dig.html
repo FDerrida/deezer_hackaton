@@ -58,6 +58,15 @@
       <div class="searchbar"><span>Artists, tracks, podcasts…</span></div>
       <h3 id="home-resume-title" hidden>Continue your dig</h3>
       <button id="home-resume" class="home-resume" hidden></button>
+      <section id="funfact" class="funfact" hidden>
+        <img id="ff-img" alt="">
+        <div class="ff-body">
+          <p class="ff-label"><b>Dig fun fact</b><span id="ff-why"></span></p>
+          <h4 id="ff-title"></h4>
+          <p id="ff-text"></p>
+          <div class="ff-row"><a id="ff-source" class="ff-source" target="_blank" rel="noopener noreferrer" hidden></a><button id="ff-go" class="ff-go">Dig into it →</button></div>
+        </div>
+      </section>
       <div class="dig-banner">
         <div><p class="kicker">New · DeezerDig</p><h2>Don’t just listen. Dig.</h2><p>Play a song, tap Dig, and hear the story behind it from your own guide.</p></div>
         <button class="pill solid" data-view="start">Start digging</button>
@@ -139,7 +148,6 @@
   <!-- STORY: the artist fills the screen; swipe up for more -->
   <section id="v-story" class="view story" hidden>
     <div id="dots" class="dots" aria-hidden="true"></div>
-    <div id="react" class="react"><div id="react-pop" class="react-pop"></div><button id="react-btn" class="react-btn" aria-label="React. Press and hold for more.">♡</button></div>
     <div id="copy" class="copy">
       <p id="kicker" class="kicker"></p>
       <h1 id="title" class="title" tabindex="-1"></h1>
@@ -152,6 +160,7 @@
       <button id="retry" class="act main">Try again<small>ask the guide once more</small></button>
       <button id="talk" class="act main"><span id="talk-label">Talk to your guide</span><small>ask out loud or type</small></button>
       <button id="other" class="act">Another song<small>follow the music</small></button>
+      <div id="react" class="react"><div id="react-pop" class="react-pop"></div><button id="react-btn" class="react-btn" aria-label="React. Press and hold for more.">♡</button></div>
       <button id="share-now" class="act">Share<small>what a friend sees</small></button>
       <form id="ask" class="bar ask">
         <input id="ask-input" maxlength="300" placeholder="Ask your guide anything…" aria-label="Ask the guide">
