@@ -7,12 +7,16 @@ const originalFetch = window.fetch.bind(window);
 const first = v => Array.isArray(v) ? v[0] : v;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let session, view = '', busy = false, soundOn = true;
+const PINNED = { title: 'Bande organisée', artist: 'Jul' }; // the song the demo opens on
+const LANG = (() => { try { return localStorage.getItem('dig-lang') === 'fr' ? 'fr' : 'en'; } catch { return 'en'; } })(); // set from the pitch page
+const FRIEND = location.hash.startsWith('#friend');   // the friend's phone on the pitch page
+const EMBEDDED = window.parent !== window && !FRIEND; // the presenter's phone on the pitch page
 const dig = { start: '', cards: [], at: 0, seed: null, guide: '' };
 
 // What we ask of the guide for this experience (the team's guide reads this as listener notes).
 const NOTES = start => `This is DeezerDig. The listener tapped "Dig" on: ${start}.
-You are their source for hot culture gossip about music: the feud, the diss track, the chart battle, the stolen sample, the label fight, the night it all changed. Tell it like a tidbit a friend cannot wait to share: punchy, a little cheeky, straight to the juicy part. No history-lesson tone.
-FORMAT, every turn: "HEADLINE: " + a tabloid-style headline of at most seven words (no quotes, no full stop) + " || " + at most two short sentences on ONE surprising fact + one short teasing question.
+You are their source for hot culture gossip about music: the feud, the diss track, the chart battle, the stolen sample, the label fight, the night it all changed. Tell it like a friend with a juicy tidbit: punchy, a little cheeky. No history-lesson tone.
+FORMAT, every turn: "HEADLINE: " + a tabloid-style headline of at most seven words (no quotes, no full stop) + " || " + at most two short sentences on ONE surprising fact + one short closing line, different every turn (a question, a tease, a dare, or none; never "Want to hear").
 The gossip must be TRUE and publicly documented (interviews, releases, charts, credits). Never invent sessions, lawsuits, feuds, dates or quotes. If you know no documented story about this exact song, say so briefly and tell a famous documented story from its genre, scene or influences. No rumours about private life, health or relationships.
 Start by putting ONE song by or closely connected to ${start} in "play".
 On "Go deeper": same song, another juicy layer, no new song.
@@ -74,7 +78,7 @@ function show(next) {
   $('trail').textContent = inStory && dig.cards.length ? `Your dig · stop ${dig.at + 1}` : '';
   if (next === 'guide') setPhoto('');
   $('app').classList.toggle('soft', next === 'start' || next === 'guide'); // photo becomes a soft glow behind glass
-  if (next === 'start') { focusDoor.last = ''; setTimeout(focusDoor, 50); }
+  if (next === 'start') { focusDoor.last = ''; setTimeout(focusDoor, 50); loadStories(); }
   $('v-' + next).querySelector('h1[tabindex]')?.focus({ preventScroll: true });
   note('');
 }
@@ -168,7 +172,28 @@ async function initPlayer() {
   });
   player = instance; return player;
 }
-function volume(level) { if (player) player.setVolume(soundOn ? level : 0); clip.volume = soundOn ? level : 0; }
+let loud = 1; // the listener's own volume setting, changed by voice ("louder", "quieter")
+function volume(level) { const v = soundOn ? Math.max(0, Math.min(1, level * loud)) : 0; if (player) player.setVolume(v); clip.volume = v; }
+// Spoken commands, in English and French. Short phrases only, so a real question is never mistaken for one.
+const COMMANDS = [
+  [/^(next|continue|go on|keep going|suivant|suivante|continue|la suite|ensuite)$/, () => step(1), 'Next card'],
+  [/^(back|go back|previous|previous card|retour|pr[ée]c[ée]dent|pr[ée]c[ée]dente|reviens)$/, () => step(-1), 'Previous card'],
+  [/(another|next|new|different) (song|track|one)|autre (titre|chanson|morceau)|(titre|chanson|morceau) suivante?/, () => $('other').click(), 'Another song'],
+  [/previous (song|track)|last (song|track)|(titre|chanson|morceau) pr[ée]c[ée]dente?|(titre|chanson|morceau) d.avant/, () => { const list = songsSeen(), i = list.indexOf(nowPlaying); if (i > 0) playSong(list[i - 1]); else if (list[0]) playSong(list[0]); }, 'Previous song'],
+  [/^(pause|pause the music|stop the music|mets? (sur )?pause|coupe la musique)$/, () => { if (isPlaying) togglePlay(); }, 'Music paused'],
+  [/^(play|resume|play the music|play this( song)?|reprends|relance|remets la musique|joue( ce titre| ça)?)$/, () => { if (!isPlaying) togglePlay(); }, 'Music playing'],
+  [/louder|volume up|turn (it|the music|the volume) up|(increase|raise) the volume|plus fort|monte (le son|le volume)|augmente/, () => { loud = Math.min(6, loud * 2); duck(false); }, 'Volume up'],
+  [/quieter|softer|volume down|turn (it|the music|the volume) down|(lower|reduce|decrease) the volume|moins fort|baisse/, () => { loud = Math.max(.25, loud / 2); duck(false); }, 'Volume down'],
+  [/^(share|share (it|this)|send (it|this) to (a|my) friend|partage|partager|envoie( ça)? à (un|mon) ami)$/, () => $('share-now').click(), 'Shared'],
+  [/^(love it|i love (it|this)|like|j.adore|j.aime)$/, () => react('❤️'), '❤️'],
+  [/^(stop|end|end the dig|that.s all|termine|arr[êe]te|c.est tout|fin)$/, () => finish(), 'Dig ended'],
+];
+function command(text) {
+  const said = String(text || '').toLowerCase().replace(/[.,!?¿¡]/g, '').replace(/\b(please|hey|ok|okay|stp|now|maintenant)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!said || said.split(/\s+/).length > 7) return false;
+  for (const [pattern, run, label] of COMMANDS) if (pattern.test(said)) { stopVoice(); run(); $('hear').textContent = '✓ ' + label; if (engine) engine.mute(false); return true; }
+  return false;
+}
 function duck(on) { volume(on ? DUCKED : talk ? TALK_VOLUME : VOLUME); } // in talk mode the music stays low
 function stopMusic() { if (player && playback === 'sdk') player.pause(); clip.pause(); }
 async function playSong(song) {
@@ -182,6 +207,7 @@ async function playSong(song) {
   for (const row of document.querySelectorAll('.h-track')) row.classList.toggle('on', row.dataset.id === song.id);
   try {
     if (!song.id) throw new Error('no_id');
+    if (FRIEND) throw new Error('preview_only'); // one Deezer account plays one full stream: the friend's phone uses the 30-second preview
     const p = await ensurePlayer();
     p.queueList.setQueue([Playable.withDefault(new PlayableIdentifier(PlayableType.TRACK, String(song.id)), new StreamContext(String(song.id), PlayableType.TRACK.name), ListenType.MOD)]);
     playback = 'sdk'; duck(!!finishVoice); await p.play();
@@ -224,11 +250,11 @@ async function micStart() {
   audioReady();
   const fresh = new VoiceEngine({ post: enginePost,
     onPartial: text => { $('hear').textContent = '“' + text + '”'; },
-    onUtterance: text => { $('hear').textContent = ''; tell(text, text, 'Asking your guide…'); },
+    onUtterance: text => { $('hear').textContent = ''; if (!command(text)) tell(text, text, 'Asking your guide…'); },
     onError: () => { note('The microphone connection dropped. You can still type.'); micStop(); } });
   fresh.ctx = actx; fresh.output = analyser; // share our audio graph, so the equalizer follows the voice
   $('hear').textContent = 'Starting the microphone…';
-  try { await fresh.start('en'); engine = fresh; micOn = true; $('hear').textContent = 'Listening… just talk.'; return true; }
+  try { await fresh.start(LANG); engine = fresh; micOn = true; $('hear').textContent = 'Listening… just talk.'; return true; }
   catch { $('hear').textContent = 'Microphone not available. Type your question instead.'; return false; }
 }
 function micStop() { // like engine.stop(), but keeps our shared audio context open
@@ -238,11 +264,11 @@ function micStop() { // like engine.stop(), but keeps our shared audio context o
   if (e.stream) e.stream.getTracks().forEach(track => track.stop());
   e.sttReady = false; $('hear').textContent = '';
 }
-async function speak(text) {
+async function speak(text, voiceId) {
   stopVoice();
   if (!soundOn || !text) return;
   const run = voiceRun; audioReady();
-  if (engine && micOn) { // streamed voice; the listener can interrupt just by talking
+  if (engine && micOn && !voiceId) { // streamed voice; the listener can interrupt just by talking
     finishVoice = () => {}; duck(true);
     const ready = engine.openSpeech();
     engine.bargeIn(text, () => { if (engine) engine.stopSpeaking(); $('hear').textContent = 'Go on…'; });
@@ -250,12 +276,12 @@ async function speak(text) {
     try { await engine.speak(text, ready); } catch { /* the text is on screen */ }
     if (run !== voiceRun) return;
     finishVoice = null; duck(false);
-    if (engine) { if (engine.mode === 'bargein') engine.mute(false); if (!engine.words.length) $('hear').textContent = 'Listening… just talk.'; }
+    if (engine) { if (engine.mode === 'bargein') engine.mute(micMuted); if (!engine.words.length) $('hear').textContent = 'Listening… just talk.'; }
     return;
   }
   try {
     const reply = await originalFetch('/api/voice/speak', { method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf }, body: JSON.stringify({ text }) });
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf }, body: JSON.stringify(voiceId ? { text, voiceId } : { text }) });
     if (!reply.ok) throw new Error('voice_failed');
     const buffer = await actx.decodeAudioData(await reply.arrayBuffer());
     if (run !== voiceRun) return;
@@ -339,16 +365,63 @@ async function makeCard(turn, asked) {
   else if (labelled && line > 0) { headline = rest.slice(0, line); body = rest.slice(line).trim(); }
   else if (labelled) { const words = rest.split(/\s+/); headline = words.slice(0, 7).join(' '); body = words.slice(7).join(' '); }
   headline = headline.replace(/^["“*\s]+|["”*.\s]+$/g, '');
-  if (headline && headline === headline.toUpperCase()) headline = headline.toLowerCase().replace(/(^|\s)\p{L}/gu, c => c.toUpperCase()); // not shouting
+  if (headline && headline === headline.toUpperCase()) headline = headline.toLowerCase().replace(/(^|\s)\p{L}/gu, c => c.toUpperCase()) // not shouting
+    .replace(/\b(Diy|Dj|Djs|Uk|Usa|Nyc|Mtv|Pnl|Ntm|Gims)\b/g, w => w.toUpperCase());
   if (!body) { body = headline; headline = ''; }
   let photo = song?.photo || '';
   if (song) { // a different picture on each card about the same artist
     const gallery = await artistGallery(song.artist), used = dig.cards.filter(c => c.artist === song.artist).map(c => c.photo);
     photo = gallery.find(url => !used.includes(url) && (used.length || url !== song.cover)) || gallery[used.length % (gallery.length || 1)] || photo;
   }
-  return { text: body, headline, title: song ? song.title : dig.start, artist: song?.artist || '', photo,
+  // On a silent card, "Want to hear more about…?" on every card gets tiring, and the swipe already means "more".
+  // So the card shows the story only. The closing question stays in `spoken`, for talk mode, where it hands the turn back.
+  const spoken = body, sentences = body.split(/(?<=[.!?])\s+/);
+  if (sentences.length > 1 && /\?$/.test(sentences[sentences.length - 1])) body = sentences.slice(0, -1).join(' ');
+  return { text: body, spoken, headline, title: song ? song.title : dig.start, artist: song?.artist || '', photo,
     reason: song !== last ? (song?.reason || '') : '', asked: asked || '', song, end: !!turn.end };
 }
+function renderPeek() { // what waits on the next card: its headline, under a moving arrow
+  const next = dig.cards[dig.at + 1], peek = $('swipe');
+  peek.replaceChildren(el('i', '', '︿'), el('small', '', next ? 'Next' : 'Swipe up'), el('b', '', next ? (next.headline || next.title) : 'More of the story'));
+  peek.classList.toggle('ready', !!next);
+}
+// ---- reactions: tap an emoji on a card, as on social apps. It travels with the dig when it is shared. ----
+function burst(emoji, host) {
+  const layer = el('div', 'burst');
+  for (let i = 0; i < 18; i++) {
+    const drop = el('span', '', emoji);
+    drop.style.left = (4 + Math.random() * 90) + '%'; drop.style.fontSize = (22 + Math.random() * 36) + 'px';
+    drop.style.animationDelay = (Math.random() * .7) + 's'; drop.style.animationDuration = (1.5 + Math.random() * 1.3) + 's';
+    layer.append(drop);
+  }
+  host.append(layer); setTimeout(() => layer.remove(), 3600);
+}
+// One button, as on the big social apps: tap for a heart, press and hold to fan out more reactions,
+// or double-tap the card itself for a heart.
+const REACTIONS = ['❤️', '🔥', '😮', '😂', '👏'];
+function renderReactions() {
+  const mine = dig.cards[dig.at]?.reaction || '';
+  $('react-btn').textContent = mine || '♡'; $('react-btn').classList.toggle('on', !!mine);
+  for (const b of $('react-pop').children) b.classList.toggle('on', b.dataset.r === mine);
+}
+function react(emoji) {
+  const card = dig.cards[dig.at]; if (!card || shared || busy) return;
+  card.reaction = card.reaction === emoji ? '' : emoji; renderReactions(); openReactions(false);
+  if (card.reaction) burst(card.reaction, $('v-story'));
+}
+function openReactions(open) { $('react').classList.toggle('open', open); }
+$('react-pop').replaceChildren(...REACTIONS.map((emoji, i) => { const b = el('button', '', emoji); b.dataset.r = emoji; b.style.transitionDelay = (i * 35) + 'ms'; b.onclick = () => react(emoji); return b; }));
+let holdTimer = 0, held = false;
+$('react-btn').addEventListener('pointerdown', () => { held = false; holdTimer = setTimeout(() => { held = true; openReactions(true); }, 380); });
+for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('react-btn').addEventListener(type, () => clearTimeout(holdTimer));
+$('react-btn').onclick = () => { if (held) { held = false; return; } if ($('react').classList.contains('open')) { openReactions(false); return; } react(dig.cards[dig.at]?.reaction || '❤️'); };
+$('react-btn').oncontextmenu = event => event.preventDefault();
+document.addEventListener('pointerdown', event => { if (!event.target.closest('#react')) openReactions(false); });
+$('v-story').addEventListener('dblclick', event => { // double-tap the card: a heart
+  if (event.target.closest('button, input, a')) return;
+  const card = dig.cards[dig.at]; if (!card || shared || busy) return;
+  card.reaction = '❤️'; renderReactions(); burst('❤️', $('v-story'));
+});
 function renderDots() {
   const count = shared ? sharedCount : dig.cards.length;
   $('dots').replaceChildren(...Array.from({ length: count }, (_, i) => el('i', i <= dig.at ? 'on' : '')));
@@ -356,34 +429,100 @@ function renderDots() {
 function renderCard(index, back) {
   dig.at = index; if (!shared) seen = Math.max(seen, index);
   const card = dig.cards[index];
-  $('kicker').textContent = card.asked ? `You asked · ${card.asked}` : card.headline ? [card.artist, card.title].filter(Boolean).join(' · ') : (card.artist || 'Your guide');
+  $('kicker').textContent = card.asked ? `You asked · ${card.asked}` : card.headline ? [card.lens || 'The song', card.artist].filter(Boolean).join(' · ') : (card.artist || 'Your guide');
   $('title').textContent = card.headline || card.title; $('title').classList.toggle('news', !!card.headline); $('text').textContent = shared ? firstSentence(card.text) : card.text; $('reason').textContent = card.reason || '';
   const copy = $('copy'); copy.classList.remove('in', 'back'); void copy.offsetWidth; copy.classList.add('in'); if (back) copy.classList.add('back');
-  renderDots();
+  $('credit').textContent = card.credit ? '📷 ' + card.credit : ''; $('app').dataset.crop = String(card.crop || 0);
+  const from = (card.sources || [])[0], link = $('source');
+  link.hidden = !from; if (from) { link.textContent = 'Source · ' + (from.title || 'web'); link.href = from.url; }
+  renderDots(); renderReactions();
   $('trail').textContent = shared ? `A dig from a friend · ${index + 1} of ${sharedCount}` : `Your dig · stop ${index + 1}`;
-  $('swipe').textContent = shared && index === sharedCount - 1 ? 'That is the whole dig' : 'Swipe up for more';
+  renderPeek();
   if (card.photo) setPhoto(card.photo);
   if (card.song) { $('now').textContent = `♪ ${card.song.title} · ${card.song.artist}`; $('now').hidden = false; if (card.song !== nowPlaying) playSong(card.song); }
   if (shared) return;
   saveMemory();
-  if (talk) speak(card.text); else stopVoice();
+  if (talk) speak(card.spoken || card.text); else stopVoice();
   ensureAhead();
 }
 let aheadFails = 0;
 const BATCH = 'Go deeper on this: give me the next THREE layers of the story, each a different angle. Write each one in the usual format (HEADLINE: … || …), and put a line with only ### between them. Same song, no new song.';
+// A dig starts with a song and widens into its world. Each card looks through one lens, and the app chooses
+// the lens, so the story moves from the artist to the scene, the era, the sound, the look and what it changed.
+const LENSES = [
+  ['The scene', 'the city and the scene it comes from: the places, the crews, the rivals'],
+  ['The era', 'the period: what was changing in music and in society at that time'],
+  ['The sound', 'the sound: the production idea, the instrument or the sample, and where that idea came from'],
+  ['The look', 'the look: the fashion, artwork, video or dance tied to this music'],
+  ['The ripple', 'the ripple: who it influenced and what it changed afterwards'],
+  ['In their words', 'what the artist has said publicly about it (paraphrase, never invent a quote)'],
+];
+const pictures = new Map();
+async function pictureFor(name) {
+  if (!name || /^(france|europe|the world|le monde)$/i.test(name.trim())) return null; // too broad to picture
+  if (pictures.has(name)) return pictures.get(name);
+  let found = null;
+  try { // Wikipedia first, by exact page title: it knows a city from a singer of the same name
+    const reply = await originalFetch(`/api/dig/image?lang=${LANG}&q=${encodeURIComponent(name)}`, { credentials: 'same-origin' }); const d = await reply.json();
+    if (reply.ok && d.image) found = { url: d.image, credit: 'Wikimedia Commons', page: d.page };
+  } catch { /* try Deezer */ }
+  if (!found && /\s/.test(name.trim())) try { // then an artist on Deezer, for full names only: one-word names match too many things
+    const data = await gql('query DigFace($q: String!) { search(query: $q) { results { artists(first: 1) { edges { node { name picture { urls(pictureRequest: { width: 1000, height: 1000 }) } } } } } } }', { q: name });
+    const node = data.search?.results?.artists?.edges?.[0]?.node;
+    if (node && same(node.name, name) && first(node.picture?.urls)) found = { url: first(node.picture.urls), credit: '' };
+  } catch { /* the artist portrait is used */ }
+  pictures.set(name, found); return found;
+}
+const LENS_NAME = { SONG: 'The song', SCENE: 'The scene', ERA: 'The era', SOUND: 'The sound', LOOK: 'The look', RIPPLE: 'The ripple', WORDS: 'In their words' };
+// What the search is about: the song, plus the listener's favourites so a real link to them can be made.
+function subjectFor(song) {
+  const also = favourites.filter(n => !same(n, song.artist)).slice(0, 3).join(', ');
+  return (`"${song.title}" by ${song.artist}` + (also ? ` (the listener also loves ${also}: mention one only if a real, documented link exists)` : '')).slice(0, 200);
+}
+async function research(song, avoid) {
+  const data = await post('/api/dig/research', { subject: subjectFor(song), language: LANG, avoid: (avoid || []).slice(-20).map(h => String(h).slice(0, 110)) });
+  const gallery = await artistGallery(song.artist), used = dig.cards.filter(c => c.artist === song.artist).length;
+  const portrait = gallery[0] || song.photo || song.cover || '';
+  const cards = (data.cards || []).map((c, i) => ({ text: c.text, spoken: c.text, headline: c.headline, title: song.title, artist: song.artist,
+    photo: portrait, reason: '', asked: '', song, end: false, credit: '', crop: (used + i) % 4, about: c.image || '',
+    lens: LENS_NAME[c.lens] || 'The song', sources: c.sources || [] }));
+  // Pictures are looked up afterwards, so the cards never wait for them. A card shows its own picture when it arrives.
+  const taken = new Set();
+  for (const card of cards) {
+    if (!card.about || same(card.about, song.artist)) continue;
+    Promise.race([pictureFor(card.about), new Promise(resolve => setTimeout(() => resolve(null), 7000))]).then(pic => {
+      if (!pic || taken.has(pic.url)) return;
+      taken.add(pic.url); card.photo = pic.url; card.crop = 0; card.credit = [card.about, pic.credit].filter(Boolean).join(' · ');
+      if (view === 'story' && !shared && dig.cards[dig.at] === card) { setPhoto(card.photo); $('credit').textContent = '📷 ' + card.credit; $('app').dataset.crop = '0'; }
+    }).catch(() => {});
+  }
+  return cards;
+}
 function ensureAhead() { // keeps writing cards until four unread ones are waiting, so a swipe never waits
   const lastCard = dig.cards[dig.cards.length - 1];
   if (shared || aheadPending || view !== 'story' || !lastCard || lastCard.end || dig.cards.length >= MAX_CARDS || dig.cards.length - 1 - dig.at >= AHEAD) return;
   aheadPending = true; const mine = epoch;
   // one card per request: the guide answers a single card in a few seconds, and ignores requests for several at once
-  guideCall('/api/voice/reply', { text: 'Go deeper on this, from a new angle.' }).then(async turn => {
+  if (dig.research !== false && lastCard.song) { // sourced cards first; the unsourced guide is only the fallback
+    aheadPending = true; const mine = epoch, song = lastCard.song;
+    research(song, dig.cards.map(c => c.headline).filter(Boolean)).then(fresh => {
+      aheadPending = false; if (mine !== epoch) return;
+      if (!fresh.length) throw new Error('no_cards');
+      dig.cards.push(...fresh);
+      if (waiting) { waiting = false; setBusy(false); renderCard(dig.at + 1); } else { renderDots(); renderPeek(); }
+    }).catch(() => { aheadPending = false; if (mine !== epoch) return; dig.research = false; ensureAhead(); });
+    return;
+  }
+  const lens = LENSES[(dig.cards.length - 1) % LENSES.length];
+  guideCall('/api/voice/reply', { text: `Next card, through one lens only: ${lens[1]}. Same song, no new song. Usual format. Widen the story beyond the artist.` }).then(async turn => {
     const parts = String(turn.reply || '').split(/\s*#{3,}\s*/).map(part => part.trim()).filter(part => part.length > 20).slice(0, 4);
     if (!parts.length) parts.push(turn.reply);
     for (const [i, part] of parts.entries()) {
       const card = await makeCard({ ...turn, reply: part, play: i ? [] : turn.play, end: turn.end && i === parts.length - 1 });
+      card.lens = lens[0];
       if (mine !== epoch) { aheadPending = false; return; }
       dig.cards.push(card);
-      if (waiting) { waiting = false; setBusy(false); renderCard(dig.at + 1); } else renderDots();
+      if (waiting) { waiting = false; setBusy(false); renderCard(dig.at + 1); } else { renderDots(); renderPeek(); }
     }
     aheadPending = false; aheadFails = 0; ensureAhead();
   }).catch(() => {
@@ -405,26 +544,38 @@ async function tell(text, asked, label) { // a question, or a request for anothe
   } catch (error) { if (mine !== epoch) return; setBusy(false); note('The guide did not answer. Try again.'); renderCard(dig.at); }
 }
 function setTalk(on, quiet) {
-  talk = on; $('v-story').classList.toggle('talking', on);
+  talk = on; $('v-story').classList.toggle('talking', on); if (!on && micMuted) { micMuted = false; $('mic-mute').textContent = 'Mute mic'; $('mic-mute').classList.remove('on'); }
   $('talk-label').textContent = on ? 'Back to the reel' : 'Talk to your guide';
   $('sound').textContent = on ? '● Live · tap to stop' : '🎙 Talk live'; $('sound').classList.toggle('live', on);
   if (!on) { stopVoice(); micStop(); duck(false); return; }
   audioReady(); duck(false);
-  micStart().then(() => { if (talk && !quiet && !busy && dig.cards[dig.at]) speak(dig.cards[dig.at].text); });
+  micStart().then(() => { if (talk && !quiet && !busy && dig.cards[dig.at]) speak(dig.cards[dig.at].spoken || dig.cards[dig.at].text); });
 }
 async function startDig(start, resume, seed) {
   if (busy) return;
   audioReady(); stopVoice(); if (!seed) stopMusic();
   epoch += 1; const mine = epoch; shared = false; waiting = false; seen = 0; aheadPending = false;
-  Object.assign(dig, { start, cards: [], at: 0, seed: seed || null });
+  Object.assign(dig, { start, cards: [], at: 0, seed: seed || null, research: true, extra: [] });
   $('v-story').classList.remove('shared'); setTalk(false);
   $('v-story').classList.remove('failed');
   show('story'); $('title').textContent = seed ? seed.title : start; $('text').textContent = 'Your guide is finding where to begin…'; $('reason').textContent = ''; $('dots').replaceChildren();
   setBusy(true, 'Digging…');
   if (seed) { seed.photo ||= await artistPhoto(seed.artist) || seed.cover; if (mine === epoch) setPhoto(seed.photo); }
   else artistPhoto(start).then(url => { if (url && mine === epoch && !dig.cards.length) setPhoto(url); });
+  if (seed && !resume) { // a song is playing: search the web about it and write the cards from what is found
+    const found = await research(seed).catch(() => []);
+    if (mine !== epoch) return;
+    if (found.length) {
+      dig.cards.push(...found); setBusy(false); renderCard(0);
+      // the conversation is opened quietly in the background, so "Talk to your guide" and "Another song" are ready
+      guideCall('/api/voice/start', { mode: 'guide', language: LANG, notes: notesFor(start) })
+        .then(() => guideCall('/api/voice/reply', { text: `I am listening to "${seed.title}" by ${seed.artist} right now. Keep exactly this song in play. Answer in one short sentence.` })).catch(() => {});
+      return;
+    }
+    dig.research = false; // no search available: the guide writes from memory, as before
+  }
   try {
-    await guideCall('/api/voice/start', resume ? { mode: 'guide', language: 'en', resume: true } : { mode: 'guide', language: 'en', notes: notesFor(start) });
+    await guideCall('/api/voice/start', resume ? { mode: 'guide', language: LANG, resume: true } : { mode: 'guide', language: LANG, notes: notesFor(start) });
     const opener = resume ? 'Pick up where we left off, and take me to one new connected song. Put it in play.'
       : seed ? `I am listening to "${seed.title}" by ${seed.artist} right now. Keep exactly this song in play and tell me the story behind it.`
       : `Start my dig from ${start}. Put one song in play and tell me the story behind it.`;
@@ -452,6 +603,15 @@ function step(by) {
   waiting = true; setBusy(true, 'Digging deeper…'); ensureAhead();
 }
 $('talk').onclick = () => setTalk(!talk);
+// In talk mode the listener can mute the microphone: the guide keeps speaking, but stops listening.
+let micMuted = false;
+function setMicMuted(on) {
+  micMuted = on; if (engine) engine.mute(on);
+  $('mic-mute').textContent = on ? 'Unmute mic' : 'Mute mic'; $('mic-mute').classList.toggle('on', on);
+  $('hear').textContent = on ? 'Microphone muted. Type, or unmute to talk.' : 'Listening… just talk.';
+}
+$('mic-mute').onclick = () => setMicMuted(!micMuted);
+$('swipe').onclick = () => step(1); // tapping the peek also goes to the next card
 $('other').onclick = () => tell('Another song.', '', 'Following the music…');
 $('ask').addEventListener('submit', event => {
   event.preventDefault(); const text = $('ask-input').value.trim(); if (!text) return;
@@ -483,7 +643,24 @@ document.addEventListener('wheel', event => {
 }, { passive: false });
 
 // ---- the end of a dig: one card to keep, and the same reel for a friend ----
-const songsSeen = () => dig.cards.slice(0, seen + 1).map(c => c.song).filter((s, i, all) => s && all.indexOf(s) === i);
+// The dig playlist: the songs played, plus one song from each artist the story mentioned.
+const songsSeen = () => [...dig.cards.slice(0, seen + 1).map(c => c.song), ...(dig.extra || [])].filter((s, i, all) => s && all.findIndex(x => x && (x === s || (x.id && x.id === s.id))) === i);
+async function artistTopTrack(name) { // exact artist name only
+  try {
+    const d = await gql(`query DigTop($q: String!) { search(query: $q) { results { artists(first: 1) { edges { node { name topTracks(first: 1) { edges { node { ${TRACK_FIELDS} } } } } } } } } }`, { q: name });
+    const node = d.search?.results?.artists?.edges?.[0]?.node, t = node?.topTracks?.edges?.[0]?.node;
+    const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+    if (!node || !t || plain(node.name) !== plain(name)) return null; // the very same name, not a near match
+    return { id: String(t.id), title: t.title, artist: node.name, cover: first(t.album?.cover?.urls) || '' };
+  } catch { return null; }
+}
+async function buildPlaylist() {
+  const mine = epoch, main = dig.cards[0]?.artist || '';
+  const names = [...new Set(dig.cards.slice(0, seen + 1).map(c => c.about).filter(n => n && !same(n, main)))]
+    .filter(n => pictures.get(n)?.credit !== 'Wikimedia Commons' && !/^(france|snep|sacem|spotify|deezer|youtube|europe)$/i.test(n.trim())); // places and organisations are not artists
+  dig.extra = [];
+  for (const name of names.slice(0, 6)) { const song = await artistTopTrack(name); if (mine !== epoch) return; if (song) { dig.extra.push(song); renderRecap(); } }
+}
 function saveMemory() {
   const song = dig.cards[dig.at]?.song;
   try { localStorage.setItem('dig-last', JSON.stringify({ start: dig.start, song: song && { title: song.title, artist: song.artist, cover: song.cover || '' }, stops: seen + 1, at: Date.now() })); } catch { /* storage unavailable */ }
@@ -498,6 +675,7 @@ function renderRecap() {
   $('recap-line').textContent = firstSentence(dig.cards[0].text);
   $('recap-covers').replaceChildren(...songs.filter(s => s.cover).slice(0, 6).map(s => { const img = el('img'); img.alt = `${s.title}, ${s.artist}`; img.src = s.cover; return img; }));
   $('recap-stat').textContent = `${songs.length} song${songs.length === 1 ? '' : 's'} · ${seen + 1} stop${seen ? 's' : ''} · with ${dig.guide || 'your guide'}`;
+  $('recap-trail').replaceChildren(...[...new Set(dig.cards.slice(0, seen + 1).map(c => c.lens || 'The song'))].map(name => el('span', '', name))); // where the dig travelled
 }
 function finish() {
   if (shared) { closeShared(); return; }
@@ -505,7 +683,7 @@ function finish() {
   if (!dig.cards.length) { show(dig.seed ? 'home' : 'start'); return; }
   chain.then(() => post('/api/voice/finish')).catch(() => {}); // the team's service stores the conversation, so it can be resumed
   $('recap-status').textContent = ''; $('save').disabled = false; $('save').textContent = 'Save as Deezer playlist';
-  setPhoto(dig.cards[seen]?.photo || ''); renderRecap(); show('recap'); renderWelcome();
+  setPhoto(dig.cards[seen]?.photo || ''); renderRecap(); show('recap'); renderWelcome(); buildPlaylist();
 }
 // What a friend receives: one screen in the style of Deezer's lyrics view. A headline and one line per stop;
 // the stop in focus is bright, the others dim, and its song plays.
@@ -516,7 +694,10 @@ function openShared() {
   shared = true; sharedCount = seen + 1; setTalk(false); stopVoice();
   $('sh-lines').replaceChildren(...dig.cards.slice(0, sharedCount).map((card, i) => {
     const block = el('div', 'sh-stop'); // not a button: a swipe may start on it
+    if (card.reaction) block.append(el('i', '', card.reaction));
     block.append(el('b', '', card.headline || card.title), el('span', '', firstSentence(card.text)));
+    const from = (card.sources || [])[0];
+    if (from) { const a = el('a', '', 'Source · ' + (from.title || 'web')); a.href = from.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.onclick = event => event.stopPropagation(); block.append(a); }
     block.onclick = () => sharedGo(i); return block;
   }));
   $('sh-covers').replaceChildren(...dig.cards.slice(0, sharedCount).map((card, i) => { const img = el('img'); img.alt = ''; img.dataset.at = i; img.src = card.song?.cover || card.photo || ''; return img; }));
@@ -532,16 +713,41 @@ function sharedGo(to) {
   for (const img of $('sh-covers').children) img.classList.toggle('on', Number(img.dataset.at) === to);
   $('sh-artist').textContent = card.artist || 'A dig from a friend'; $('sh-song').textContent = card.song ? card.song.title : '';
   $('sh-count').textContent = `${to + 1} / ${sharedCount}`;
+  if (card.reaction && !card.burstShown) { card.burstShown = true; setTimeout(() => burst(card.reaction, $('v-shared')), 350); } // the sender's reaction sweeps across once
   if (card.song && card.song !== nowPlaying) playSong(card.song);
+  else if (card.song && !isPlaying) togglePlay(); // same song, but "End dig" paused it: a friend's card always plays
 }
 let sharedFrom = 'recap';
-function closeShared() { shared = false; if (sharedFrom === 'story') { show('story'); renderCard(Math.min(dig.at, dig.cards.length - 1)); return; } stopMusic(); if (!dig.cards.length) { show('home'); return; } renderRecap(); show('recap'); }
+// On the pitch page, sharing sends the dig to the friend's phone beside this one.
+function sendToFriend() {
+  const cards = dig.cards.slice(0, seen + 1).map(c => ({ sources: (c.sources || []).slice(0, 1), lens: c.lens || '', reaction: c.reaction || '', headline: c.headline, title: c.title, artist: c.artist, text: c.text, photo: c.photo,
+    song: c.song && { id: c.song.id, title: c.song.title, artist: c.song.artist, cover: c.song.cover, preview: c.song.preview || '' } }));
+  try { localStorage.setItem('dig-shared', JSON.stringify(cards)); } catch { return false; }
+  window.parent.postMessage({ type: 'dig-share', card: cards[Math.min(dig.at, cards.length - 1)], count: cards.length }, location.origin);
+  note('Sent to your friend ✓'); return true;
+}
+function openFromFriend() { // the friend tapped the card in their chat: Deezer opens, then the shared dig
+  let cards = []; try { cards = JSON.parse(localStorage.getItem('dig-shared') || '[]'); } catch { /* nothing shared */ }
+  if (!cards.length) return;
+  const songs = new Map(); // the same song object for cards about the same song, so the music does not restart
+  for (const c of cards) if (c.song) { const k = c.song.id || c.song.title; if (!songs.has(k)) songs.set(k, c.song); c.song = songs.get(k); }
+  dig.cards = cards; dig.at = 0; seen = cards.length - 1; dig.start = cards[0].artist || cards[0].title; sharedFrom = 'friend'; openShared();
+}
+function closeShared() { shared = false; stopVoice(); if (sharedFrom === 'friend') { stopMusic(); show('home'); return; } if (sharedFrom === 'story') { show('story'); renderCard(Math.min(dig.at, dig.cards.length - 1)); return; } stopMusic(); if (!dig.cards.length) { show('home'); return; } renderRecap(); show('recap'); }
 $('sh-close').onclick = closeShared;
+let summaryOn = false;
+$('sh-audio').onclick = async () => { // the whole dig in a few sentences, in the guide's voice
+  if (summaryOn) { stopVoice(); return; }
+  const text = dig.cards.slice(0, sharedCount).map(c => `${c.headline || c.title}. ${firstSentence(c.text)}`).join(' ');
+  summaryOn = true; $('sh-audio').textContent = '■ Stop'; audioReady();
+  await speak(text);
+  summaryOn = false; $('sh-audio').textContent = '▶ Hear the summary';
+};
 $('sh-further').onclick = () => { const song = dig.cards[sharedAt]?.song; shared = false; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
 $('end').onclick = finish;
-$('share').onclick = () => { sharedFrom = 'recap'; openShared(); };
-$('share-now').onclick = () => { if (busy || !dig.cards.length) return; sharedFrom = 'story'; openShared(); };
-$('further').onclick = () => { const song = dig.cards[dig.at]?.song; shared = false; $('end').textContent = 'End dig'; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
+$('share').onclick = () => { if (EMBEDDED && sendToFriend()) return; sharedFrom = 'recap'; openShared(); };
+$('share-now').onclick = () => { if (busy || !dig.cards.length) return; if (EMBEDDED && sendToFriend()) return; sharedFrom = 'story'; openShared(); };
+$('further').onclick = () => { const song = dig.cards[dig.at]?.song; shared = false; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
 $('save').onclick = async () => {
   const ids = songsSeen().map(s => s.id).filter(Boolean);
   if (!ids.length) { $('recap-status').textContent = 'These songs could not be matched on Deezer.'; return; }
@@ -572,20 +778,64 @@ function renderWelcome() {
     button.onclick = () => startDig(last.start || last.song.artist, true);
   }
 }
+// ---- start page: five doors into the listener's music. Artists, scenes and eras, each with a one-line teaser. ----
+let doorArtists = [], storiesAsked = false;
+const DOORS_SAVED = 'dig-doors-v2-' + LANG;
+function renderDoors(cards) {
+  const doors = $('doors'); doors.replaceChildren();
+  for (const card of cards) {
+    const door = el('button', 'door' + (card.teaser ? ' told' : '')), img = el('img'), label = el('span'); img.alt = ''; if (card.photo) img.src = card.photo;
+    label.append(el('small', '', card.tag), el('b', '', card.title));
+    if (card.teaser) label.append(el('em', '', card.teaser));
+    if (card.because) label.append(el('u', '', card.because));
+    label.append(el('i', '', 'Dig from here →')); door.append(img, label);
+    door.onclick = () => startDig(card.start); doors.append(door);
+  }
+  if (!cards.length) doors.append(el('p', 'hint', 'I do not know your music yet. Name an artist below.'));
+  focusDoor();
+}
 async function loadDoors() {
-  let artists = [];
   try {
     const data = await gql('query DigArtists { me { favorites { artists { edges { node { id name picture { urls(pictureRequest: { width: 1000, height: 1000 }) } } } } } } }');
-    artists = (data.me?.favorites?.artists?.edges || []).map(e => e.node).slice(0, 6);
+    doorArtists = (data.me?.favorites?.artists?.edges || []).map(e => ({ name: e.node.name, photo: first(e.node.picture?.urls) || '' })).slice(0, 8);
   } catch { /* handled below */ }
-  const doors = $('doors'); doors.replaceChildren();
-  for (const a of artists) {
-    const door = el('button', 'door'), img = el('img'), label = el('span'); img.alt = ''; const src = first(a.picture?.urls); if (src) img.src = src;
-    label.append(el('small', '', 'From your favourites'), el('b', '', a.name), el('i', '', 'Dig from here →')); door.append(img, label);
-    door.onclick = () => startDig(a.name); doors.append(door);
-  }
-  if (!artists.length) doors.append(el('p', 'hint', 'I do not know your music yet. Name an artist below.'));
-  focusDoor();
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(DOORS_SAVED) || 'null'); } catch { /* nothing saved */ }
+  if (saved && saved.key === doorArtists.map(a => a.name).join('|') && saved.cards?.length) { storiesAsked = true; showStories(saved); return; }
+  renderDoors(doorArtists.slice(0, 5).map(a => ({ tag: 'From your favourites', title: a.name, photo: a.photo, start: a.name })));
+}
+function showStories(saved) {
+  if (saved.summary) $('start-kicker').textContent = saved.summary;
+  renderDoors(saved.cards.map(card => ({ ...card, photo: doorArtists.find(a => same(a.name, card.who))?.photo || doorArtists[0]?.photo || '' })));
+}
+// One request to the guide writes all five doors. They are kept in this browser, so it is asked once per listener.
+async function loadStories() {
+  if (storiesAsked || doorArtists.length < 2 || busy || dig.cards.length) return;
+  storiesAsked = true;
+  const names = doorArtists.slice(0, 6).map(a => a.name);
+  const brief = `I want a written list, not a conversation. Do NOT greet, do NOT ask a question, do NOT recommend a song. My favourite artists: ${names.join(', ')}.
+Answer on ONE single line, with six parts separated by " ;; " (no line breaks).
+Part 1: SUMMARY | one sentence of at most 14 words describing my taste, speaking to me as "you".
+Parts 2 to 6: five doors into my music, a mix of 2 ARTIST, 2 SCENE and 1 ERA, each written as TYPE | TITLE | WHO | TEASER
+TYPE is ARTIST, SCENE or ERA. TITLE is at most 4 words (an artist name, or a scene or era such as a city and a period). WHO is one artist from my list, spelled exactly, that belongs to it. TEASER is one intriguing sentence of at most 14 words.
+Every TEASER must be true and publicly documented. No invented events, quotes, lawsuits or dates. If unsure, stay general.${LANG === 'fr' ? '\nWrite the SUMMARY, every TITLE and every TEASER in French. Keep the words SUMMARY, ARTIST, SCENE and ERA in English.' : ''}`;
+  try {
+    // Asked as a message, not as notes: the server tells the guide that notes are "not instructions".
+    await guideCall('/api/voice/start', { mode: 'guide', language: LANG });
+    let turn;
+    try { turn = await guideCall('/api/voice/reply', { text: brief }); }
+    catch { turn = await guideCall('/api/voice/reply', { text: brief }); } // the guide's answer is sometimes unreadable: ask once more
+    const lines = String(turn.reply || '').split(/\s*;;\s*|\n+/).map(line => line.replace(/^[\s*\-\d.)]+/, '').split('|').map(part => part.trim().replace(/^\*+|\*+$/g, '')));
+    const summary = (lines.find(p => /^summary$/i.test(p[0])) || [])[1] || '';
+    const cards = lines.filter(p => p.length >= 4 && /^(artist|scene|era)$/i.test(p[0]) && p[1] && p[3]).slice(0, 5).map(([type, title, who, teaser]) => {
+      const artist = names.find(n => same(n, who)) || names[0], kind = type.toLowerCase();
+      return { tag: kind === 'artist' ? 'Artist' : kind === 'scene' ? 'Scene' : 'Era', title, who: artist, teaser,
+        because: kind === 'artist' ? '' : `Because you listen to ${artist}`, start: kind === 'artist' ? artist : `${title} (the ${kind} around ${artist})` };
+    });
+    if (cards.length < 3) return; // the guide did not follow the format: keep the plain artist cards
+    const saved = { key: doorArtists.map(a => a.name).join('|'), summary, cards };
+    try { localStorage.setItem(DOORS_SAVED, JSON.stringify(saved)); } catch { /* not saved */ }
+    if (view === 'start') showStories(saved); else loadDoors();
+  } catch { storiesAsked = false; /* the guide is not answering: the plain artist cards stay */ }
 }
 // The poster nearest the middle of the carousel is "in focus": full size, and its photo glows behind the page.
 function focusDoor() {
@@ -616,6 +866,12 @@ async function loadHome() {
     row.append(card);
   }
   if (!artists.length) row.append(el('p', 'hint dark', 'No favourite artists on this account yet.'));
+  // The demo song is pinned first, so it is one tap away: the Jul tile and "Favourite tracks" both play it.
+  try {
+    const d = await gql('query DigPinned($q: String!) { search(query: $q) { results { tracks(first: 4) { edges { node { id title contributors { edges { node { ... on Artist { name } } } } album { cover { urls(pictureRequest: { width: 500, height: 500 }) } } } } } } } }', { q: PINNED.title });
+    const hit = (d.search?.results?.tracks?.edges || []).map(e => e.node).find(t => same(t.title, PINNED.title) && (t.contributors?.edges || []).some(c => same(c.node?.name, PINNED.artist)));
+    if (hit) songs.unshift({ id: String(hit.id), title: hit.title, artist: PINNED.artist, cover: first(hit.album?.cover?.urls) || '' });
+  } catch { /* the favourites are shown without it */ }
   const tiles = $('m-tiles'); tiles.replaceChildren();
   const tile = (label, src, round, onclick) => {
     const b = el('button', 'm-tile' + (round ? ' round' : ''));
@@ -660,14 +916,39 @@ function drawMini(now) { // the small equalizer inside the Dig button
 $('own').addEventListener('submit', event => { event.preventDefault(); const v = $('own-input').value.trim(); if (v) { $('own-input').value = ''; startDig(v); } });
 
 // ---- the guide: the team's personas, or a custom one ----
+// One line in each guide's own way of speaking. Written by hand and free of facts, so nothing can be invented;
+// the same line is read aloud by "Hear the voice".
+const SAMPLES = {
+  culture_guide_interviewer: 'What pulled you to this song? Let’s find where it comes from.',
+  music_professor: 'Listen to the rhythm. I’ll show you where it was born.',
+  music_dj: 'You like this one? Wait for the next. Same energy!',
+  music_journalist: 'Every song has a reason it exists. I’ll tell you.',
+};
+const SAMPLES_FR = {
+  culture_guide_interviewer: 'Qu’est-ce qui t’a attiré dans ce titre ? Allons voir d’où il vient.',
+  music_professor: 'Écoute le rythme. Je vais te montrer où il est né.',
+  music_dj: 'Tu aimes celui-là ? Attends le suivant. Même énergie !',
+  music_journalist: 'Chaque chanson a une raison d’exister. Je te la raconte.',
+};
+const sampleFor = (key, p) => (LANG === 'fr' && SAMPLES_FR[key]) || (LANG === 'fr' && 'Choisis-moi, je te raconte l’histoire à ma façon.') || SAMPLES[key] || 'Pick me, and I’ll tell you the story my way.';
+let sampling = null;
 async function loadPersonas() {
   try {
     const reply = await originalFetch('/api/persona', { credentials: 'same-origin' }); const data = await reply.json();
     const list = $('personas'); list.replaceChildren();
     for (const [index, [key, p]] of Object.entries(data.personas || {}).entries()) {
-      const card = el('button', 'persona tone' + (index % 4)); card.setAttribute('aria-pressed', String(key === data.selected));
-      card.append(el('small', '', p.voices?.en ? 'Voice: ' + p.voices.en : 'Guide'), el('b', '', p.name || key), el('span', '', p.ideal_for || p.role || ''), el('i', '', key === data.selected ? '✓ Your guide' : 'Choose'));
-      card.onclick = async () => { try { await post('/api/persona', { persona: key }); await loadPersonas(); show('start'); } catch { note('Could not change the guide.'); } };
+      const card = el('article', 'persona tone' + (index % 4)); card.setAttribute('aria-pressed', String(key === data.selected));
+      const line = sampleFor(key, p), hear = el('button', 'hear-voice', '▶ Hear the voice'), choose = el('button', 'choose', key === data.selected ? '✓ Your guide' : 'Choose');
+      const buttons = el('div', 'persona-row'); buttons.append(hear, choose);
+      card.append(el('small', '', (p.voices?.[LANG] || p.voices?.en) ? 'Voice: ' + (p.voices[LANG] || p.voices.en) : 'Guide'), el('b', '', p.name || key), el('q', '', line), el('span', '', p.ideal_for || p.role || ''), buttons);
+      hear.onclick = async () => {
+        if (sampling === hear) { stopVoice(); return; } // tap again to stop
+        if (sampling) sampling.textContent = '▶ Hear the voice';
+        sampling = hear; hear.textContent = '■ Stop'; audioReady();
+        await speak(line, p.voiceIds?.[LANG] || p.voiceIds?.en || '');
+        if (sampling === hear) { sampling = null; hear.textContent = '▶ Hear the voice'; }
+      };
+      choose.onclick = async () => { stopVoice(); try { await post('/api/persona', { persona: key }); await loadPersonas(); show('start'); } catch { note('Could not change the guide.'); } };
       list.append(card);
       if (key === data.selected) { dig.guide = p.name || key; $('guide-name').textContent = dig.guide; }
     }
@@ -683,6 +964,55 @@ $('custom').addEventListener('submit', async event => {
   button.disabled = false; button.textContent = 'Create';
 });
 
+// ---- French ----
+// The interface is written in English. When French is chosen, every piece of text that appears is looked up here.
+const FR = {
+  'Home': 'Accueil', 'Explore': 'Explorer', 'Library': 'Bibliothèque', 'Search': 'Recherche', 'More than streaming': 'Plus que du streaming',
+  'New': 'Nouveau', 'Continue your dig': 'Continue ton dig', 'Continue': 'Continuer', 'Your favourite artists': 'Tes artistes préférés', 'From your artists': 'De tes artistes',
+  'Favourite tracks': 'Coups de cœur', 'Choose a song to play': 'Choisis un titre', 'Now playing': 'En écoute', 'Lyrics': 'Paroles',
+  'Tap': 'Touche', 'on the cover to hear the story behind this song': 'sur la pochette pour découvrir l’histoire de ce titre',
+  'Talk to your guide': 'Parle à ton guide', 'ask out loud or type': 'à voix haute ou au clavier', 'Another song': 'Un autre titre', 'follow the music': 'suis la musique',
+  'Share': 'Partager', 'what a friend sees': 'ce que voit un ami', 'Next': 'Ensuite', 'Swipe up': 'Glisse vers le haut', 'More of the story': 'La suite de l’histoire',
+  'End dig': 'Terminer', '🎙 Talk live': '🎙 En direct', '● Live · tap to stop': '● En direct · arrêter', 'Back to the reel': 'Retour aux cartes',
+  'Try again': 'Réessayer', 'ask the guide once more': 'redemande au guide', 'Your guide is finding where to begin…': 'Ton guide cherche par où commencer…',
+  'Digging…': 'On creuse…', 'Digging deeper…': 'On creuse plus loin…', 'Following the music…': 'On suit la musique…', 'Asking your guide…': 'On demande à ton guide…',
+  'Your guide is not answering': 'Ton guide ne répond pas', 'Listening… just talk.': 'J’écoute… parle.', 'Starting the microphone…': 'Activation du micro…',
+  'Your guide is speaking. Just talk to interrupt.': 'Ton guide parle. Parle pour l’interrompre.', 'Go on…': 'Vas-y…', 'Mute mic': 'Couper le micro', 'Unmute mic': 'Réactiver le micro', 'Microphone muted. Type, or unmute to talk.': 'Micro coupé. Écris, ou réactive-le pour parler.', 'Ask': 'Demander',
+  'Sent to your friend ✓': 'Envoyé à ton ami ✓', 'A dig from a friend': 'Un dig envoyé par un ami', 'Dig further from here': 'Creuser à partir d’ici',
+  'Made with DeezerDig · Don’t just listen. Dig.': 'Fait avec DeezerDig · N’écoute pas seulement. Creuse.', '▶ Hear the summary': '▶ Écouter le résumé', '■ Stop': '■ Arrêter',
+  'Your dig': 'Ton dig', 'Your dig playlist': 'Ta playlist de dig', 'See what a friend receives': 'Voir ce que reçoit un ami', 'Save as Deezer playlist': 'Enregistrer en playlist Deezer', 'Start another dig': 'Nouveau dig', 'Back to Deezer': 'Retour à Deezer',
+  'I looked at your music': 'J’ai regardé ta musique', 'Where do we': 'Par où on', 'start digging?': 'commence ?', 'Dig from here →': 'Creuser ici →', 'From your favourites': 'Dans tes favoris',
+  'Artist': 'Artiste', 'Scene': 'Scène', 'Era': 'Époque', 'The song': 'Le titre', 'The scene': 'La scène', 'The era': 'L’époque', 'The sound': 'Le son', 'The look': 'Le style', 'The ripple': 'L’héritage', 'In their words': 'Dans ses mots', 'Your guide:': 'Ton guide :', '· change': '· changer',
+  'Pick your': 'Choisis ton', '▶ Hear the voice': '▶ Écouter la voix', 'Choose': 'Choisir', '✓ Your guide': '✓ Ton guide', 'Create': 'Créer', '← Back': '← Retour', 'Creating…': 'Création…',
+  'Don’t just listen.': 'N’écoute pas seulement.', 'Dig.': 'Creuse.', 'Connect Deezer': 'Connecter Deezer',
+  'The AI service has reached its usage limit and is not answering. Try again later.': 'Le service d’IA a atteint sa limite et ne répond pas. Réessaie plus tard.',
+  'The guide could not start.': 'Le guide n’a pas pu démarrer.', 'No audio for this song, but the story goes on.': 'Pas de son pour ce titre, mais l’histoire continue.',
+  'Playback is not available for this track.': 'Lecture indisponible pour ce titre.', 'Or ask anything: a city, a year, a sound…': 'Ou demande ce que tu veux : une ville, une année, un son…',
+  'Or describe your own…': 'Ou décris le tien…', 'Ask your guide anything…': 'Demande ce que tu veux à ton guide…', 'Artists, tracks, podcasts…': 'Artistes, titres, podcasts…',
+};
+const FR_RULES = [
+  [/^Because you listen to (.+)$/, 'Parce que tu écoutes $1'], [/^(The song|The scene|The era|The sound|The look|The ripple|In their words) · (.+)$/, (m, lens, rest) => `${FR[lens]} · ${rest}`], [/^(.+) · your dig stopped here$/, '$1 · ton dig s’est arrêté ici'], [/^Voice: (.+)$/, 'Voix : $1'],
+  [/^Your dig · stop (\d+)$/, 'Ton dig · étape $1'], [/^You asked · (.+)$/, 'Ta question · $1'], [/^Digging (.+)$/, 'On creuse $1'],
+  [/^(\d+) songs? · (\d+) stops? · with (.+)$/, '$1 titre(s) · $2 étape(s) · avec $3'],
+];
+function french(text) {
+  const core = text.trim(); if (!core) return text;
+  let out = FR[core];
+  if (!out) for (const [rule, to] of FR_RULES) if (rule.test(core)) { out = core.replace(rule, to); break; }
+  return out ? text.replace(core, out) : text;
+}
+function frenchIn(node) {
+  if (node.nodeType === 3) { const to = french(node.nodeValue); if (to !== node.nodeValue) node.nodeValue = to; return; }
+  if (node.nodeType !== 1 || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+  if (node.placeholder) { const to = french(node.placeholder); if (to !== node.placeholder) node.placeholder = to; }
+  for (const child of node.childNodes) frenchIn(child);
+}
+if (LANG === 'fr') {
+  document.documentElement.lang = 'fr'; frenchIn(document.body);
+  new MutationObserver(changes => { for (const c of changes) { if (c.type === 'characterData') frenchIn(c.target); else for (const n of c.addedNodes) frenchIn(n); } })
+    .observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
 // ---- boot ----
 async function boot() {
   const response = await originalFetch('/api/session');
@@ -695,5 +1025,6 @@ async function boot() {
   }
   $('app').hidden = false; show('home'); requestAnimationFrame(drawEq); requestAnimationFrame(drawMini);
   await Promise.all([loadHome(), loadDoors(), loadPersonas()]);
+  if (location.hash === '#friend') setTimeout(openFromFriend, 1300); // let the Deezer home show for a moment first
 }
 boot().catch(() => { $('login').hidden = false; $('login-status').textContent = 'Could not reach the local server.'; });

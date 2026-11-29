@@ -14,7 +14,7 @@
   <section class="script">
     <header class="head">
       <p class="brand">Deezer<b>Dig</b> <span>pitch · 6 minutes</span></p>
-      <div class="clock"><span id="time">6:00</span><button id="timer" class="pill">Start timer</button><button id="reset" class="pill ghost">Reset</button></div>
+      <div class="clock"><span id="time">6:00</span><button id="pitch-start" class="pill go">Start pitch</button><button id="pitch-rehearse" class="pill ghost">Rehearse</button><button id="timer" class="pill">Start timer</button><button id="reset" class="pill ghost">Reset</button><button id="check-open" class="pill ghost">Checklist <b id="check-count"></b></button><button id="qa-open" class="pill ghost">Questions</button><button id="notes-toggle" class="pill ghost">Notes</button><button id="friend-open" class="pill ghost">Friend’s phone</button><button id="lang" class="pill ghost">FR</button></div>
     </header>
     <div id="bar" class="bar"></div>
     <article class="beat">
@@ -38,8 +38,60 @@
       <iframe id="app" src="/dig" title="DeezerDig running in a phone frame" allow="microphone; autoplay"></iframe>
       <div class="homebar"></div>
     </div>
-    <p class="caption">Live app at phone size. <button id="reload" class="link">Restart the app</button></p>
+    <div id="phone2" class="phone friend" hidden>
+      <div class="island"></div>
+      <div id="f-home" class="f-home">
+        <p id="f-time" class="f-time">9:41</p>
+        <div class="f-icons">
+          <button id="f-deezer" class="f-app"><span class="f-icon deezer"><i></i><i></i><i></i><i></i><i></i></span><b>Deezer</b></button>
+          <button id="f-chat" class="f-app"><span class="f-icon chatapp">💬<u id="f-badge" hidden>1</u></span><b>Messages</b></button>
+        </div>
+      </div>
+      <div id="chat" class="chat" hidden>
+        <header class="chat-head"><button id="chat-back" class="chat-back" aria-label="Back to the home screen">‹</button><div class="chat-who"><span class="chat-avatar">M</span><b>Maya ›</b></div><span class="chat-video">▢</span></header>
+        <div id="chat-body" class="chat-body"></div>
+        <form id="chat-form" class="chat-foot"><span class="chat-plus">+</span><input id="chat-input" maxlength="300" placeholder="iMessage" autocomplete="off" aria-label="Message"><button id="chat-send" class="chat-send" aria-label="Send" disabled>↑</button></form>
+      </div>
+      <iframe id="app2" title="The friend's phone" allow="autoplay" hidden></iframe>
+      <button id="f-note" class="f-note" hidden><span class="chat-avatar">M</span><span class="f-note-text"><b>Maya</b><small id="f-note-text"></small></span></button>
+      <button id="f-bar" class="homebar tap" aria-label="Back to the home screen"></button>
+    </div>
+    <p class="caption"><span id="cap-main">Live app at phone size.</span> <button id="reload" class="link">Restart the app</button><button id="friend-close" class="link" hidden> · Hide the friend’s phone</button></p>
   </section>
 </main>
+<div id="check-veil" class="veil" hidden></div>
+<aside id="check" class="panel" aria-label="Presentation checklist" hidden>
+  <header class="panel-head">
+    <div><p class="kicker">Before you present</p><h2>Checklist</h2></div>
+    <button id="check-close" class="pill ghost" aria-label="Close the checklist">✕</button>
+  </header>
+  <p id="check-progress" class="panel-progress"></p>
+  <div id="check-list" class="panel-list"></div>
+  <button id="check-reset" class="link">Untick everything</button>
+</aside>
+<!-- questions the jury may ask: same side panel as the checklist -->
+<div id="qa-veil" class="veil" hidden></div>
+<aside id="qa" class="panel" aria-label="Likely questions and short answers" hidden>
+  <header class="panel-head">
+    <div><p id="qa-kicker" class="kicker">If the jury asks</p><h2>Questions</h2></div>
+    <button id="qa-close" class="pill ghost" aria-label="Close the questions">✕</button>
+  </header>
+  <p class="panel-tools"><button id="qa-all" class="link">Open all</button></p>
+  <div id="qa-list" class="panel-list"></div>
+</aside>
+<!-- director mode: the artists scene (a concept, not built), the progress line, the timer and the hint -->
+<section id="artists" class="artists" aria-label="Concept: artists add their own stories" hidden>
+  <p class="concept">Concept</p>
+  <div id="bubbles" class="bubbles"></div>
+  <div class="story-card">
+    <h2 id="story-title">Tell your story</h2>
+    <p class="story-field"><span id="story-text"></span><i class="caret"></i></p>
+    <p class="story-tools"><span>+ Photo</span></p>
+    <p id="story-cap" class="story-cap">Tomorrow: artists add their own stories</p>
+  </div>
+</section>
+<div class="dir-ui dir-line" aria-hidden="true"><i id="dir-fill"></i></div>
+<p id="dir-time" class="dir-ui dir-time" aria-hidden="true"></p>
+<button id="hint" class="dir-ui dir-hint" title="Next step (→ or Space). H hides this line."><span id="hint-text"></span> →</button>
 </body>
 </html>

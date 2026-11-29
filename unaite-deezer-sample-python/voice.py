@@ -212,7 +212,10 @@ class VoiceBackend:
         status, audio = self.transport('POST', GRADIUM_TTS_URL,
                                        {'x-api-key': self.gradium_key, 'Content-Type': 'application/json'},
                                        {'text': text, 'voice_id': voice_id or self.voice_id,
-                                        'output_format': 'wav', 'only_audio': True})
+                                        'output_format': 'wav', 'only_audio': True,
+                                        # Gradium voice settings: a higher temperature gives a more varied, less flat delivery
+                                        # (0.0-1.4, default 0.7); a small positive padding bonus slows the pace a little.
+                                        'json_config': {'temp': 1.0, 'padding_bonus': 0.3}})
         if not 200 <= status < 300 or not audio:
             raise VoiceError()
         return audio

@@ -21,6 +21,7 @@ from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from summary import label as summary_label, load_constraints, load_persona, playlist_from_conversation
 from summary import summarize as summarize_conversation
+from dig_research import research as dig_research
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -285,7 +286,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
             "connect-src 'self' https://*.deezer.com https://*.dzcdn.net wss://live.deezer.com "
             "wss://api.gradium.ai wss://*.api.gradium.ai; "
-            "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; img-src 'self' data: https://*.dzcdn.net; "
+            "media-src 'self' blob: https://*.deezer.com https://*.dzcdn.net; img-src 'self' data: https://*.dzcdn.net https://upload.wikimedia.org https://thumb.wikimedia.org; "
             "worker-src 'self' blob:; form-action 'self' https://oauth.deezer.com https://account.deezer.com; "
             "frame-ancestors 'self'; base-uri 'none'; object-src 'none'"
         )
@@ -343,6 +344,8 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         listed = personas.get('personas') if isinstance(personas.get('personas'), dict) else {}
         public = {key: {k: p.get(k) for k in ('name', 'role', 'mission', 'tone', 'style', 'ideal_for', 'custom')}
                          | {'voices': {lang: v.get('name', '') for lang, v in (p.get('voices') or {}).items() if isinstance(v, dict)}}
+                         # Voice ids let a page play a short sample of each guide before it is chosen.
+                         | {'voiceIds': {lang: v.get('voice_id', '') for lang, v in (p.get('voices') or {}).items() if isinstance(v, dict)}}
                   for key, p in listed.items() if isinstance(p, dict)}
         return jsonify(selected=personas.get('selected_persona') or '', personas=public)
 
@@ -850,6 +853,53 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                            voiceId=g.session.talk_voice or getattr(voice, 'voice_id', ''))
         except VoiceError:
             return error('voice_failed', 502)
+
+    @app.get('/api/dig/image')
+    def dig_image():
+        """A freely licensed picture of a person or place named on a card, from Wikipedia, with its page for credit."""
+        if g.session is None or not g.session.access:
+            return error('not_authenticated', 401)
+        name, lang = request.args.get('q', '').strip(), request.args.get('lang', 'en')
+        if not 2 <= len(name) <= 60 or lang not in ('en', 'fr'):
+            return error('invalid_request', 400)
+        from urllib.parse import quote
+        url = (f'https://{lang}.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=pageimages|info&inprop=url'
+               f'&piprop=thumbnail&pithumbsize=1200&titles={quote(name)}')  # the exact page only, never a search guess
+        try:
+            with build_opener(https_handler()).open(Request(url, headers={'User-Agent': 'hackathon-demo/1.0'}), timeout=6) as reply:
+                pages = (json.loads(reply.read(MAX_RESPONSE)).get('query') or {}).get('pages') or {}
+        except Exception:
+            return error('image_failed', 502)
+        page = next(iter(pages.values()), {})
+        image = (page.get('thumbnail') or {}).get('source', '')
+        if not image.startswith(('https://upload.wikimedia.org/', 'https://thumb.wikimedia.org/')):
+            return jsonify(image='', page='')
+        return jsonify(image=image, page=page.get('fullurl', ''), title=page.get('title', ''))
+
+    @app.post('/api/dig/research')
+    def dig_research_route():
+        """Story cards for DeezerDig, written from a live Google search, each with the pages it came from."""
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        body = voice_body('subject', 'language', 'avoid')
+        subject = body.get('subject') if body else None
+        language, avoid = (body or {}).get('language', 'en'), (body or {}).get('avoid', [])
+        if (not isinstance(subject, str) or not 2 <= len(subject.strip()) <= 200 or language not in LANGUAGES
+                or not isinstance(avoid, list) or len(avoid) > 30 or not all(isinstance(a, str) and len(a) <= 120 for a in avoid)):
+            return error('invalid_request', 400)
+        cards = None
+        # The fast model answers in about two seconds but now and then skips the search: ask it up to three times first.
+        for model in [voice.model, voice.model, voice.model, 'gemini-3.5-flash']:
+            try:
+                cards = dig_research(voice.llm, model, subject.strip(), LANGUAGES[language], avoid=avoid)
+                if cards:
+                    break
+                log.warning('Dig research on %s returned no sourced card, trying the next model', model)
+            except Exception as exc:  # no billing for search, a usage limit, a network error
+                log.warning('Dig research failed on %s (%s): %s', model, type(exc).__name__, str(exc)[:160])
+        if not cards:
+            return error('research_failed', 502)
+        return jsonify(cards=cards)
 
     @app.post('/api/voice/speak')
     def voice_speak():

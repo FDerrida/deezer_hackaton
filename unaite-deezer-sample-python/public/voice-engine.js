@@ -204,6 +204,8 @@
       await new Promise((resolve, reject) => {
         ws.onopen = () => {
           ws.send(JSON.stringify({type: 'setup', model_name: 'default', output_format: 'pcm',
+                                  // more varied, slightly slower delivery (Gradium voice settings)
+                                  json_config: {temp: 1.0, padding_bonus: 0.3},
                                   ...(voiceId ? {voice_id: voiceId} : {})}));
           resolve();
         };

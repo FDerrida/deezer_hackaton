@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>DeezerDig</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700;800;900&display=swap">
@@ -30,7 +30,7 @@
     <button id="now" class="now" hidden></button>
     <canvas id="eq" class="eq" aria-hidden="true"></canvas>
     <button id="sound" class="pill" hidden>🎙 Talk live</button>
-    <button id="end" class="pill" hidden>End dig</button>
+    <button id="end" class="pill end-x" aria-label="End the dig" hidden>✕</button>
     <button id="home-link" class="pill" data-view="home">Back to Deezer</button>
   </header>
 
@@ -112,12 +112,12 @@
 
   <!-- START: where the dig begins, from the listener's own music -->
   <section id="v-start" class="view start" hidden>
-    <p class="kicker">I looked at your music</p>
+    <p id="start-kicker" class="kicker">I looked at your music</p>
     <h1 class="headline" tabindex="-1">Where do we <em>start digging?</em></h1>
     <button id="resume" class="welcome" hidden></button>
     <div id="doors" class="doors"></div>
     <form id="own" class="bar">
-      <input id="own-input" maxlength="120" placeholder="Or name any artist, song or scene…" aria-label="Artist, song or scene">
+      <input id="own-input" maxlength="120" placeholder="Or ask anything: a city, a year, a sound…" aria-label="What do you want to dig into">
       <button class="pill solid">Dig</button>
     </form>
     <button id="guide-open" class="link">Your guide: <b id="guide-name">…</b> · change</button>
@@ -125,11 +125,10 @@
 
   <!-- GUIDE: the team's personas, or a custom one -->
   <section id="v-guide" class="view guide" hidden>
-    <p class="kicker">Your guide</p>
-    <h1 class="headline" tabindex="-1">Who takes you <em>there?</em></h1>
+    <h1 class="headline" tabindex="-1">Pick your <em>guide</em></h1>
     <div id="personas" class="personas"></div>
     <form id="custom" class="bar">
-      <input id="custom-input" maxlength="300" placeholder="Or describe your own guide in one sentence…" aria-label="Describe your guide">
+      <input id="custom-input" maxlength="300" placeholder="Or describe your own…" aria-label="Describe your guide">
       <button class="pill solid">Create</button>
     </form>
     <p id="custom-hint" class="field-hint" role="status"></p>
@@ -139,11 +138,14 @@
   <!-- STORY: the artist fills the screen; swipe up for more -->
   <section id="v-story" class="view story" hidden>
     <div id="dots" class="dots" aria-hidden="true"></div>
+    <div id="react" class="react"><div id="react-pop" class="react-pop"></div><button id="react-btn" class="react-btn" aria-label="React. Press and hold for more.">♡</button></div>
     <div id="copy" class="copy">
       <p id="kicker" class="kicker"></p>
       <h1 id="title" class="title" tabindex="-1"></h1>
       <p id="text" class="text" aria-live="polite"></p>
       <p id="reason" class="reason"></p>
+      <p id="credit" class="credit"></p>
+      <a id="source" class="source" target="_blank" rel="noopener noreferrer" hidden></a>
     </div>
     <div class="actions">
       <button id="retry" class="act main">Try again<small>ask the guide once more</small></button>
@@ -155,8 +157,9 @@
         <button class="pill solid">Ask</button>
       </form>
       <button id="further" class="act main">Dig further from here<small>start your own dig</small></button>
+      <button id="mic-mute" class="act mic-mute">Mute mic</button>
       <p id="hear" class="hear" aria-live="polite"></p>
-      <p id="swipe" class="swipe">Swipe up for more</p>
+      <button id="swipe" class="swipe" aria-label="Next card"></button>
     </div>
   </section>
 
@@ -171,6 +174,7 @@
       <span id="sh-count" class="sh-count"></span>
     </header>
     <p class="sh-tag">A dig from a friend</p>
+    <button id="sh-audio" class="sh-audio">▶ Hear the summary</button>
     <div id="sh-lines" class="sh-lines"></div>
     <footer class="sh-foot">
       <div class="sh-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -182,10 +186,11 @@
 
   <!-- RECAP: what the listener keeps, and what a friend receives -->
   <section id="v-recap" class="view recap" hidden>
-    <p class="kicker">Your dig</p>
+    <p class="kicker">Your dig playlist</p>
     <h1 id="recap-title" class="headline" tabindex="-1"></h1>
     <p id="recap-line" class="recap-line"></p>
     <div id="recap-covers" class="covers"></div>
+    <div id="recap-trail" class="trail-row" aria-label="Where this dig travelled"></div>
     <p id="recap-stat" class="hint"></p>
     <div class="row">
       <button id="share" class="pill solid">See what a friend receives</button>

@@ -46,7 +46,8 @@ class VoiceBackendTests(unittest.TestCase):
         self.assertEqual(seen[0][:2], ('GET', GRADIUM_TOKEN_URL))
         self.assertEqual(seen[1][:2], ('POST', GRADIUM_TTS_URL))
         self.assertTrue(all(call[2]['x-api-key'] == 'key-1' for call in seen))
-        self.assertEqual(seen[1][3], {'text': 'Hello', 'voice_id': 'VoiceABC', 'output_format': 'wav', 'only_audio': True})
+        self.assertEqual(seen[1][3], {'text': 'Hello', 'voice_id': 'VoiceABC', 'output_format': 'wav', 'only_audio': True,
+                                       'json_config': {'temp': 1.0, 'padding_bonus': 0.3}})
 
     def test_bad_token_response_raises(self):
         from voice import VoiceBackend, VoiceError

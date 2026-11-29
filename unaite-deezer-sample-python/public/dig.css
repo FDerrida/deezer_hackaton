@@ -468,3 +468,161 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 /* the guide did not answer: only "Try again" is offered */
 .story:not(.failed) #retry { display: none; }
 .story.failed :is(#talk, #other, #share-now, .ask, #swipe, #further, .hear, .dots) { display: none; }
+
+/* the logo is one word on one line: never wrapped or squeezed by the buttons beside it */
+.top .brand { white-space: nowrap; flex: none; line-height: 1; display: inline-flex; align-items: baseline; }
+.top .now { min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* doors with a story: tag, poster title, one teaser sentence, and why it is here */
+.door em { font-style: normal; font-size: 15px; font-weight: 600; line-height: 1.3; color: #fff; text-wrap: pretty; margin-top: 6px; text-shadow: 0 1px 12px #000a; }
+.door u { text-decoration: none; font-size: 12px; font-weight: 600; color: #ffffffb3; margin-top: 4px; }
+.door.told::after { background: linear-gradient(180deg, transparent 22%, #0f0d13d9 62%, #0f0d13f7 100%); }
+.door.told b { font-size: clamp(34px, 5vw, 64px); }
+.start .kicker { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 600; color: #d9c6ff; line-height: 1.35; }
+@media (max-width: 760px) { .door.told b { font-size: clamp(36px, 11.5vw, 50px); } .door em { font-size: 14.5px; } }
+
+/* guide posters: a sample line in the guide's own words, a voice sample, and Choose */
+.persona { cursor: default; }
+.persona q { quotes: "“" "”"; font-size: 16px; font-weight: 600; line-height: 1.32; color: #fff; text-wrap: pretty; }
+.persona span { font-size: 12.5px; color: #bdb3c9; }
+.persona-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.persona-row button { border-radius: 99px; padding: 9px 15px; font: 700 13px Inter, system-ui, sans-serif; color: #fff; background: #ffffff2b; border: 1px solid #ffffff4d; cursor: pointer; }
+.persona-row .choose { background: var(--tone); border-color: var(--tone); color: #0f0d13; }
+.persona[aria-pressed="true"] .choose { background: #ffffff2b; border-color: var(--tone); color: #fff; }
+.persona i { display: none; }
+.persona::before { inset: 0 0 62% 0; }
+.persona { min-height: 340px; }
+
+/* guide page, calmer: one short title, and on each poster only the name, one line, two buttons */
+.guide .headline { font-size: clamp(40px, 11vw, 60px); }
+.persona span { display: none; }
+.persona q { font-size: 17px; font-weight: 600; }
+.persona b { margin-bottom: 2px; }
+.persona { min-height: 0; gap: 10px; }
+.persona::before { inset: 0 0 50% 0; }
+.guide .link { align-self: flex-start; font-size: 14px; opacity: .8; }
+@media (max-width: 760px) { .guide .headline { font-size: clamp(40px, 12vw, 52px); } .view.guide { gap: 16px; } }
+
+/* the next card peeks in at the bottom: a moving arrow, "Next", and its headline */
+.swipe { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; text-align: left; width: 100%; margin-top: 4px; padding: 10px 14px; border: 1px solid #ffffff24; border-radius: 16px; background: #ffffff14; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; text-transform: none; letter-spacing: 0; font-family: Inter, system-ui, sans-serif; cursor: pointer; }
+.swipe::before { content: none; }
+.swipe i { grid-row: span 2; font-style: normal; font-size: 18px; line-height: 1; color: #c79bff; animation: nudge 1.4s ease-in-out infinite; }
+@keyframes nudge { 0%, 100% { transform: translateY(3px); opacity: .5; } 50% { transform: translateY(-3px); opacity: 1; } }
+.swipe small { font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #c79bff; }
+.swipe b { font-size: 14px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .55; }
+.swipe.ready b { opacity: 1; }
+.story.busy .swipe, .story.talking .swipe { display: none; }
+@media (prefers-reduced-motion: reduce) { .swipe i { animation: none; } }
+
+/* reactions on a card, down the right edge as on social apps */
+.react { position: absolute; z-index: 3; right: 12px; top: 44%; display: grid; gap: 10px; }
+.react button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid #ffffff33; background: #0f0d1380; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 22px; line-height: 1; cursor: pointer; transition: transform .2s ease, background .2s ease; }
+.react button.on { background: #fff; transform: scale(1.18); border-color: #fff; }
+.story.busy .react, .story.failed .react, .story.talking .react { display: none; }
+.dots { right: 6px; }
+.burst { position: absolute; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+.burst span { position: absolute; bottom: -70px; line-height: 1; animation: float-up 2s cubic-bezier(.2, .6, .3, 1) both; }
+@keyframes float-up { 0% { transform: translateY(0) scale(.6) rotate(-12deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-115vh) scale(1.25) rotate(14deg); opacity: 0; } }
+.sh-stop i { font-style: normal; font-size: 30px; line-height: 1; justify-self: center; }
+.sh-stop:not(.on) i { display: none; }
+.sh-audio { align-self: center; flex: none; margin-top: 8px; border: 1px solid #ffffff4d; border-radius: 99px; padding: 8px 16px; background: #ffffff24; color: #fff; font: 700 13px Inter, system-ui, sans-serif; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; }
+
+/* dig card clean-up: the song is named once (the small label above the headline), and talking has one button */
+.app:has(#v-story:not([hidden])) #now, .app:has(#v-story:not([hidden])) #sound { display: none; }
+.story.talking ~ * #sound, .app:has(#v-story.talking:not([hidden])) #sound { display: inline-flex; }
+.reason { display: none; }
+.actions { flex-wrap: nowrap; align-items: stretch; }
+.actions > .ask, .actions > .hear, .actions > .swipe, .actions > #further, .actions > #retry { flex-basis: 100%; }
+.story .actions { flex-wrap: wrap; }
+#share-now { flex: 0 0 auto; display: grid; place-items: center; padding: 10px 16px; }
+#share-now small { display: none; }
+.top { background: linear-gradient(180deg, #0f0d13cc, transparent); padding-bottom: 26px; }
+.top .pill { background: #0f0d13b3; border-color: #ffffff3d; }
+
+/* the lenses a dig travelled through, shown on the recap as a trail */
+.trail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.trail-row span { font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 99px; background: #ffffff1f; border: 1px solid #ffffff33; }
+.trail-row span + span::before { content: "→"; margin: 0 8px 0 -22px; position: relative; left: -4px; opacity: .6; }
+.trail-row span + span { margin-left: 18px; }
+
+/* phone home: less empty space above and below the "Home" title, and a little side margin */
+@media (max-width: 760px) {
+  .home-main { padding: 40px 16px 190px; }
+  .m-head { margin: 0 0 10px; min-height: 0; }
+  .m-head h2 { font-size: 34px; }
+  .m-avatar, .m-head .m-icon { width: 38px; height: 38px; }
+  .m-tiles { margin-top: 0; }
+  .home h3 { margin: 20px 0 8px; }
+}
+/* the source of a card */
+.source { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 5px 11px; border-radius: 99px; background: #ffffff1f; border: 1px solid #ffffff33; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
+.source::before { content: "✓"; color: #7aefec; font-weight: 800; }
+.source[hidden] { display: none; }
+.sh-stop a { color: #fff; font-size: 12px; font-weight: 600; opacity: .8; text-decoration: underline; }
+.sh-stop:not(.on) a { display: none; }
+
+/* ===== one reaction button; press and hold fans the others out to its left ===== */
+.react { top: auto; bottom: 47%; right: 14px; display: flex; align-items: center; gap: 0; }
+.react .react-btn { width: 50px; height: 50px; border-radius: 50%; border: 1px solid #ffffff40; background: #0f0d1399; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; transition: transform .18s ease, background .18s ease; touch-action: none; -webkit-touch-callout: none; user-select: none; }
+.react .react-btn:active { transform: scale(.9); }
+.react .react-btn.on { background: #fff; border-color: #fff; transform: scale(1.08); }
+.react-pop { position: absolute; right: 58px; top: 50%; transform: translateY(-50%); display: flex; gap: 4px; padding: 6px 8px; border-radius: 99px; background: #1d1a26f2; border: 1px solid #ffffff33; box-shadow: 0 14px 40px #000a; opacity: 0; pointer-events: none; transition: opacity .16s ease; }
+.react.open .react-pop { opacity: 1; pointer-events: auto; }
+.react-pop button { width: 42px; height: 42px; border: 0; border-radius: 50%; background: none; font-size: 26px; line-height: 1; cursor: pointer; transform: translateX(26px) scale(.3); opacity: 0; transition: transform .28s cubic-bezier(.2, 1.4, .4, 1), opacity .2s ease, background .15s ease; }
+.react.open .react-pop button { transform: none; opacity: 1; }
+.react-pop button:hover { transform: translateY(-6px) scale(1.25); }
+.react-pop button.on { background: #ffffff2e; }
+/* ===== calmer actions: one row of pills, the same height, no sub-labels ===== */
+.story .actions { gap: 8px; }
+.story .act { padding: 0 18px; height: 46px; border-radius: 99px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.story .act small { display: none; }
+.story .act:not(.main) { background: #0f0d1399; border: 1px solid #ffffff3d; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+#share-now { padding: 0 16px; }
+.source { width: fit-content; max-width: 100%; }
+.copy .source { justify-self: start; }
+
+/* ===== dig screen: one exit (✕, top right), progress at the top like stories, calmer controls ===== */
+.app:has(#v-story:not([hidden])) #home-link { display: none; }
+.app:has(#v-story:not([hidden])) .top { padding-top: 56px; }
+.end-x { margin-left: auto; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 17px; line-height: 1; }
+.end-x[hidden] { display: none; }
+.story .dots { top: 46px; bottom: auto; left: 14px; right: 14px; width: auto; height: 3px; flex-direction: row; gap: 4px; }
+.story .dots i { max-height: none; height: 3px; }
+@media (min-width: 761px) { .story .dots { top: 16px; left: clamp(18px, 3vw, 44px); right: clamp(18px, 3vw, 44px); } }
+/* Share moves up beside the ✕, as an icon */
+#share-now { position: absolute; z-index: 5; top: 56px; right: 62px; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 0; }
+#share-now::before { content: "↗"; font-size: 18px; line-height: 1; }
+@media (min-width: 761px) { #share-now { top: 18px; right: clamp(70px, 6vw, 100px); } }
+/* Talk is one of two equal pills, marked by a purple dot, so the story stays the loudest thing on the card */
+.story .act.main { background: #0f0d1399; border: 1px solid #ffffff3d; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; }
+.story .act.main::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--purple); margin-right: 9px; box-shadow: 0 0 0 4px #a238ff40; }
+.story.talking .act.main::before { background: #e5383b; box-shadow: 0 0 0 4px #e5383b40; }
+.story #retry.act.main { background: var(--purple); border-color: var(--purple); } .story #retry.act.main::before { content: none; }
+.react { bottom: auto; top: 108px; }
+.title.news { font-size: clamp(30px, 9.6vw, 46px); }
+@media (min-width: 761px) { .title.news { font-size: clamp(34px, 5vw, 84px); } }
+.credit { font-size: 11px; font-weight: 600; color: #ffffffa6; margin: -2px 0 0; }
+.credit:empty { display: none; }
+/* the same portrait never looks the same twice: a different slow move and crop per card */
+.photo { transition: opacity 1s ease, transform 14s ease, object-position 1.2s ease; }
+.app[data-crop="1"] .photo { object-position: 30% 20%; transform: scale(1.14); }
+.app[data-crop="2"] .photo { object-position: 70% 10%; transform: scale(1.22); }
+.app[data-crop="3"] .photo { object-position: 50% 34%; transform: scale(1.3); }
+
+/* talk mode: reactions stay available, and the microphone can be muted */
+.story.talking .react { display: flex; }
+.story:not(.talking) .mic-mute { display: none; }
+.story .act.mic-mute.on { background: #e5383b; border-color: #e5383b; }
+/* a real phone: keep content clear of the status bar and the home indicator */
+@supports (padding: max(0px)) { @media (max-width: 760px) {
+  .home-main { padding-top: max(40px, calc(env(safe-area-inset-top) + 6px)); }
+  .m-tabs { bottom: max(18px, env(safe-area-inset-bottom)); } .m-mini { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 74px); }
+  .app:has(#v-story:not([hidden])) .top { padding-top: max(56px, calc(env(safe-area-inset-top) + 10px)); }
+  .view { padding-bottom: max(20px, env(safe-area-inset-bottom)); } .view.home { padding-bottom: 0; }
+} }
+
+/* sharing happens at the end of a dig, from the recap; the reaction button sits bottom right, as on Snapchat */
+#share-now { display: none; }
+.react { top: auto; bottom: 176px; right: 12px; }
+.story.talking .react { bottom: 250px; }
+.covers { flex-wrap: wrap; gap: 8px; }

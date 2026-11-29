@@ -323,7 +323,8 @@ def guide_turn(client, model, turns, system=GUIDE_PROMPT, rate_limit_wait=RATE_L
     from google.genai import types
     config = types.GenerateContentConfig(
         system_instruction=system, response_mime_type='application/json', response_json_schema=GUIDE_SCHEMA,
-        thinking_config=types.ThinkingConfig(thinking_level='low'), max_output_tokens=1024)
+        # 2048, not 1024: a longer structured answer was cut off mid-JSON and the whole turn was lost.
+        thinking_config=types.ThinkingConfig(thinking_level='low'), max_output_tokens=2048)
     response = generate(client, model, contents_for(turns, 'guide'), config, FALLBACKS, rate_limit_wait)
     try:
         data = json.loads(response.text or '')
@@ -401,7 +402,8 @@ def run_discussion(client, model=DISCUSSION_MODEL, opening=DEFAULT_OPENING, guid
 
 def export(client, model, turns, source, rate_limit_wait=RATE_LIMIT_WAIT, resolve=None):
     """The JSON export: visible turns, play moments and the playlist. `source` is 'generated' or 'live'.
-    Turns marked `hidden` (e.g. a silent "listener joined" cue) are left out. esolve(tracks), if given,
+    Turns marked `hidden` (e.g. a silent "listener joined" cue) are left out. 
+esolve(tracks), if given,
     adds Deezer catalog matches to tracks that don't have one yet."""
     visible = [{k: v for k, v in t.items() if k != 'hidden'} for t in turns if not t.get('hidden')]
     tracks = build_playlist(visible)
