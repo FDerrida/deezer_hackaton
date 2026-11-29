@@ -281,7 +281,7 @@ async function micStart() {
   fresh.ctx = actx; fresh.output = analyser; // share our audio graph, so the equalizer follows the voice
   $('hear').textContent = 'Starting the microphone…';
   try { await fresh.start(LANG); engine = fresh; micOn = true; $('hear').textContent = 'Listening… just talk.'; return true; }
-  catch { $('hear').textContent = 'Microphone not available. Type your question instead.'; return false; }
+  catch (error) { $('hear').textContent = micWhy(error); return false; }
 }
 function micStop() { // like engine.stop(), but keeps our shared audio context open
   const e = engine; engine = null; micOn = false; if (!e) return;
@@ -698,6 +698,13 @@ function step(by) {
   waiting = true; setBusy(true, 'Digging deeper…'); ensureAhead();
 }
 $('talk').onclick = () => setTalk(!talk);
+function micWhy(error) { // say what actually stopped the microphone
+  const name = error?.name || '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'The microphone is blocked for this page. Allow it in the browser’s site settings, then try again.';
+  if (name === 'NotFoundError' || name === 'NotReadableError') return 'No microphone was found, or another app is using it.';
+  if (error?.message === 'voice_failed') return 'The voice service did not answer. Check you are connected to Deezer, then try again.';
+  return 'The microphone could not start. Type it instead.';
+}
 // Start page: say where to dig instead of typing it. The microphone listens for one sentence, then the dig starts.
 let asking = null;
 function stopAsking() {
@@ -715,7 +722,8 @@ $('own-mic').onclick = async () => {
     onUtterance: text => { stopAsking(); $('own-input').value = text; if (text.trim().length > 1) { $('own-input').value = ''; startDig(text.trim()); } },
     onError: () => { stopAsking(); note('The microphone connection dropped. Type it instead.'); } });
   e.ctx = actx; asking = e; $('own-mic').classList.add('on'); $('own-input').value = ''; $('own-input').placeholder = LANG === 'fr' ? 'Je t’écoute…' : 'Listening…';
-  try { await e.start(LANG); e.mute(false); } catch { stopAsking(); note('Microphone not available. Type it instead.'); } // the engine starts muted: open it
+  try { await e.start(LANG); e.mute(false); } // the engine starts muted: open it
+  catch (error) { stopAsking(); note(micWhy(error)); }
 };
 // In talk mode the listener can mute the microphone: the guide keeps speaking, but stops listening.
 let micMuted = false;
