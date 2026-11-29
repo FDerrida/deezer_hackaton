@@ -27,6 +27,9 @@ from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
 ORIGIN = 'http://localhost:3000'
 CALLBACK = ORIGIN + '/callback'
+# Pages a login may return to (the form's `next` field); anything else goes home. A fixed list, so the
+# login can't be used to send someone to another site.
+RETURN_PAGES = ('/', '/dig', '/pitch', '/playground')
 TOKEN_URL = 'https://oauth.deezer.com/token'
 PIPE_URL = 'https://pipe.deezer.com/api'
 COOKIE = 'unaite_sample'
@@ -605,7 +608,9 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                 return error('forbidden', 403)
             verifier = secrets.token_urlsafe(64)
             state = secrets.token_urlsafe(32)
-            session.pending = {'state': state, 'verifier': verifier, 'expires': now() + 600}
+            back = request.form.get('next', '/') if request.mimetype == 'application/x-www-form-urlencoded' else '/'
+            session.pending = {'state': state, 'verifier': verifier, 'expires': now() + 600,
+                               'next': back if back in RETURN_PAGES else '/'}
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
             return redirect('https://oauth.deezer.com/authorize?' + urlencode({
                 'response_type': 'code', 'client_id': client_id, 'redirect_uri': CALLBACK, 'scope': 'all',
@@ -638,7 +643,7 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                 sid = secrets.token_urlsafe(32)
                 sessions[sid] = replacement
                 g.sid, g.session, g.cookie = sid, replacement, sid
-            return redirect('/', code=303)
+            return redirect(pending.get('next') or '/', code=303)  # Back to the page the login started from.
 
     @app.post('/api/token')
     @app.post('/api/refresh')

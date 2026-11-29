@@ -127,6 +127,19 @@ class SampleTests(unittest.TestCase):
         self.assertNotIn('access_token', current)
         self.assertEqual(self.post('/api/token').get_json(), {'access_token': 'access-a'})
 
+    def test_login_returns_to_the_page_it_started_from(self):
+        def login_from(next_page):
+            csrf = self.session()['csrf']
+            response = self.client.post('/login', base_url=ORIGIN, data={'csrf': csrf, 'next': next_page},
+                                        headers={'Origin': ORIGIN})
+            self.assertEqual(response.status_code, 303)
+            state = parse_qs(urlparse(response.location).query)['state'][0]
+            return self.get('/callback?state=' + state + '&code=one-use-code').location
+        self.assertEqual(login_from('/dig'), '/dig')
+        for unsafe in ('https://evil.test/', '//evil.test', '/dig/../logout', '/callback', ''):
+            self.assertEqual(login_from(unsafe), '/', unsafe)  # Only the app's own pages, from a fixed list.
+        self.assertEqual(self.get('/callback?state=' + self.begin()['state'][0] + '&code=x').location, '/')
+
     def test_callback_requires_own_cookie_and_one_time_state(self):
         params = self.begin()
         callback = '/callback?state=' + params['state'][0] + '&code=x'
