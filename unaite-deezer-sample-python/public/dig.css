@@ -837,3 +837,13 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 /* the send arrow in the question field is a filled purple button */
 .story .ask .go-btn { background: var(--purple, #a238ff); border-color: transparent; color: #fff; }
 .story .ask .go-btn:hover { filter: brightness(1.12); }
+
+/* the microphone lives in the question field: type, or hold the mic to talk. The speaker stays beside "Back to cards". */
+.story .ask input { padding-right: 104px; }
+.story .ask .mic-mute { position: absolute; right: 50px; top: 5px; width: 38px; height: 38px; margin: 0; border: 0; background: #7aefec1f; color: #7aefec; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.story .ask .mic-mute svg { width: 19px; height: 19px; }
+.story .ask .mic-mute.on { background: none; color: #ffffff73; }
+.story .ask .mic-mute.hold { background: var(--purple, #a238ff); color: #fff; transform: scale(1.25); }
+.story.talking .mic-mute:not(.host-mute) { margin-left: 0; }
+.story.talking .host-mute { margin-left: auto; color: #fff; }
+.story.talking .host-mute.on { color: #ffffff73; }
