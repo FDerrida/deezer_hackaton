@@ -66,6 +66,7 @@ function render() {
   $('bar').replaceChildren(...BEATS.map((b, i) => { const s = document.createElement('i'); s.className = (b.demo ? 'demo ' : '') + (i <= index ? 'on' : ''); return s; }));
   for (const [i, li] of [...$('list').children].entries()) li.firstChild.classList.toggle('on', i === index);
   $('list').children[index]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  $('beat-count').textContent = `${index + 1} / ${BEATS.length}`; $('beat-prev').disabled = index === 0; $('beat-next').disabled = index === BEATS.length - 1;
   $('prev').disabled = index === 0; $('next').disabled = index === BEATS.length - 1;
   $('dir-fill').style.transform = `scaleX(${(index + 1) / BEATS.length})`; // the thin progress line in director mode
   showHint();
@@ -149,9 +150,11 @@ const SAY = LANG === 'fr'
   : { typing: '• • •', know: who => `ahh did you know this about ${who}?? 👀`, stories: n => n > 1 ? `${n} stories and the songs behind them` : 'The story, with the song playing', empty: 'No messages yet', today: 'Today', friend: 'Friend’s phone', hide: 'Close friend’s phone', notes: 'Notes' };
 
 // ---- stage mode: the left side shows only the key phrase. "Notes" shows the full script for rehearsal. ----
-let stageMode = true; try { stageMode = localStorage.getItem('pitch-notes') !== '1'; } catch { /* stage */ }
+let stageMode = true; // the left side always shows only the key phrase; the presenter moves it by hand
+try { localStorage.setItem('dig-recorded-on', '0'); } catch { /* the pitch is live: recorded cards stay off */ }
 function applyStage() { document.body.classList.toggle('cinema', stageMode || directing); $('notes-toggle').classList.toggle('on', !stageMode); render(); }
-$('notes-toggle').onclick = () => { stageMode = !stageMode; try { localStorage.setItem('pitch-notes', stageMode ? '0' : '1'); } catch { /* not saved */ } applyStage(); };
+$('notes-toggle').onclick = () => { stageMode = true; // notes are switched off for the live pitch
+  try { localStorage.setItem('pitch-notes', stageMode ? '0' : '1'); } catch { /* not saved */ } applyStage(); };
 document.addEventListener('keydown', event => { if (event.key === 'n' && !event.target.closest?.('input')) $('notes-toggle').click(); });
 
 // ---- the friend's phone ----
@@ -563,5 +566,9 @@ $('rec-save').textContent = L('Record this dig', 'Enregistrer ce dig');
 $('rec-save').onclick = () => { let n = 0; try { n = $('app').contentWindow.saveRecordedDig(); } catch { n = 0; } $('rec-save').textContent = n ? L(`Recorded ${n} cards ✓`, `${n} cartes enregistrées ✓`) : L('Open a dig first', 'Ouvre un dig d’abord'); recState(); setTimeout(() => { $('rec-save').textContent = L('Record this dig', 'Enregistrer ce dig'); }, 2500); };
 $('rec-use').onclick = () => { try { localStorage.setItem('dig-recorded-on', localStorage.getItem('dig-recorded-on') === '1' ? '0' : '1'); } catch { return; } recState(); };
 recState();
+// The presenter moves the text by hand: click the phrase or the → under it to go on, ← to go back.
+const stepBeat = by => { if (directing) return; go(index + by); };
+$('beat-next').onclick = () => stepBeat(1); $('beat-prev').onclick = () => stepBeat(-1);
+$('title').onclick = () => stepBeat(1);
 applyStage();
 render(); showTime();

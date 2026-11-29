@@ -787,3 +787,19 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 @media (min-width: 761px) { .story .dots { top: 24px; left: clamp(4px, 2vw, 30px); right: clamp(74px, 7vw, 110px); } }
 
 .cp-box input { text-overflow: ellipsis; }
+
+/* ===== talk mode, calmer: no red banner at the top, a small mute icon, a soft "live" dot ===== */
+#sound, .story.talking ~ * #sound, .app:has(#v-story.talking:not([hidden])) #sound { display: none !important; }
+.mic-mute { width: 46px; height: 46px; flex: none; border-radius: 50%; border: 1px solid #ffffff3d; background: #0f0d1399; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.mic-mute svg { width: 21px; height: 21px; }
+.mic-mute .slash { display: none; }
+.mic-mute.on { color: #ffffff8c; border-color: #ffffff26; }
+.mic-mute.on .slash { display: block; stroke: #ff8f8f; stroke-width: 2.2; }
+.story:not(.talking) .mic-mute { display: none; }
+.story .act.mic-mute.on { background: #0f0d1399; }
+.story.talking .act.main::before { background: #ff7a7a; box-shadow: 0 0 0 4px #ff7a7a33; animation: live-dot 1.8s ease-in-out infinite; }
+@keyframes live-dot { 50% { opacity: .45; } }
+.story.talking .actions .react { margin-left: 0; }
+.story.talking .ask { order: 5; } .story.talking .hear { order: 6; }
+
+.story.talking .actions .react { margin-left: auto; }

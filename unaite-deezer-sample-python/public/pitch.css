@@ -285,3 +285,13 @@ body.director[data-scene="artists"] .beat h1 { font-size: clamp(30px, 3.6vw, 64p
 body.director.rehearse .say { display: block; font-size: clamp(17px, 1.5vw, 24px); font-weight: 600; line-height: 1.4; color: #e9defa; max-width: 36ch; padding: 14px 18px; border-left: 3px solid var(--yellow); background: #ffffff0f; border-radius: 0 14px 14px 0; }
 body.director.rehearse[data-scene="text"] .say { max-width: 52ch; text-align: left; }
 body.director.rehearse::after { content: "REHEARSAL · N hides the lines"; position: fixed; top: 12px; right: 16px; z-index: 30; font: 800 11px Inter, sans-serif; letter-spacing: .12em; color: var(--yellow); opacity: .8; }
+
+/* live pitch: no notes, no recorded mode; arrows under the phrase move it by hand */
+#notes-toggle, #rec-save, #rec-use, #pitch-rehearse { display: none; }
+.beat-nav { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.beat-nav button { width: 48px; height: 48px; border-radius: 50%; border: 1px solid #ffffff3d; background: #ffffff12; color: #fff; font-size: 20px; cursor: pointer; display: grid; place-items: center; }
+.beat-nav button:hover { background: var(--purple); border-color: var(--purple); }
+.beat-nav button:disabled { opacity: .25; cursor: default; background: #ffffff12; border-color: #ffffff3d; }
+.beat-nav span { font-size: 13px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: center; }
+#title { cursor: pointer; }
+body.director .beat-nav { display: none; } body.director #title { cursor: default; }

@@ -655,7 +655,7 @@ async function tell(text, asked, label) { // a question, or a request for anothe
   } catch (error) { if (mine !== epoch) return; setBusy(false); note('The guide did not answer. Try again.'); renderCard(dig.at); }
 }
 function setTalk(on, quiet) {
-  talk = on; $('v-story').classList.toggle('talking', on); if (!on && micMuted) { micMuted = false; $('mic-mute').textContent = 'Mute mic'; $('mic-mute').classList.remove('on'); }
+  talk = on; $('v-story').classList.toggle('talking', on); if (!on && micMuted) { micMuted = false; $('mic-mute').classList.remove('on'); $('mic-mute').setAttribute('aria-label', 'Mute the microphone'); }
   $('talk-label').textContent = on ? 'Back to the reel' : 'Talk to your guide';
   $('sound').textContent = on ? '● Live · tap to stop' : '🎙 Talk live'; $('sound').classList.toggle('live', on);
   if (!on) { stopVoice(); micStop(); duck(false); return; }
@@ -784,7 +784,7 @@ $('own-mic').onclick = async () => {
 let micMuted = false;
 function setMicMuted(on) {
   micMuted = on; if (engine) engine.mute(on);
-  $('mic-mute').textContent = on ? 'Unmute mic' : 'Mute mic'; $('mic-mute').classList.toggle('on', on);
+  $('mic-mute').classList.toggle('on', on); $('mic-mute').setAttribute('aria-label', on ? 'Unmute the microphone' : 'Mute the microphone');
   $('hear').textContent = on ? 'Microphone muted. Type, or unmute to talk.' : 'Listening… just talk.';
 }
 $('mic-mute').onclick = () => setMicMuted(!micMuted);
