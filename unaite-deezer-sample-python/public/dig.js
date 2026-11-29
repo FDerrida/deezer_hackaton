@@ -139,7 +139,7 @@ function setProgress(position, duration) {
 let queueAt = 0;
 clip.addEventListener('timeupdate', () => { if (playback === 'preview') setProgress(clip.currentTime, clip.duration || 30); });
 for (const name of ['playing', 'pause']) clip.addEventListener(name, () => { if (playback === 'preview') setPlaying(!clip.paused); });
-const VOLUME = 0.6, DUCKED = 0.16, TALK_VOLUME = 0.42; // music: normal, under the guide's voice, and in talk mode between answers
+const VOLUME = 0.6, DUCKED = 0.14, TALK_VOLUME = 0.3; // music: normal, under the guide's voice, and in talk mode between answers
 function loadSdk() {
   if (!session.sdkAvailable || !session.appId) return Promise.reject(new Error('sdk_missing'));
   sdkLoading ||= new Promise((resolve, reject) => {
@@ -568,6 +568,7 @@ function renderCard(index, back) {
   dig.at = index; if (!shared) seen = Math.max(seen, index);
   const card = dig.cards[index];
   $('kicker').textContent = card.asked ? `You asked · ${card.asked}` : card.headline ? [card.lens || 'The song', card.artist].filter(Boolean).join(' · ') : (card.artist || 'Your guide');
+  $('kicker').classList.toggle('asked', !!card.asked); if (card.asked) $('kicker').textContent = '“' + card.asked + '”'; // the listener's own words, as a quiet quote
   $('title').textContent = card.headline || card.title; $('title').classList.toggle('news', !!card.headline); $('text').textContent = shared ? firstSentence(card.text) : card.text; $('reason').textContent = card.reason || '';
   const copy = $('copy'); copy.classList.remove('in', 'back'); void copy.offsetWidth; copy.classList.add('in'); if (back) copy.classList.add('back');
   $('credit').textContent = card.credit ? '📷 ' + card.credit : ''; $('app').dataset.crop = String(card.crop || 0);
@@ -747,7 +748,7 @@ async function tell(text, asked, label) { // a question, or a request for anothe
 }
 function setTalk(on, quiet) {
   talk = on; $('v-story').classList.toggle('talking', on); if (!on && micMuted) { micMuted = false; $('mic-mute').classList.remove('on'); $('mic-mute').setAttribute('aria-label', 'Mute the microphone'); }
-  $('talk-label').textContent = on ? 'Back to the reel' : 'Talk to your guide';
+  $('talk-label').textContent = on ? 'Back to cards' : 'Talk to your guide';
   $('sound').textContent = on ? '● Live · tap to stop' : '🎙 Talk live'; $('sound').classList.toggle('live', on);
   if (!on) { stopVoice(); micStop(); duck(false); return; }
   audioReady(); duck(false);
@@ -1395,7 +1396,7 @@ const FR = {
   'Tap': 'Touche', 'on the cover to hear the story behind this song': 'sur la pochette pour découvrir l’histoire de ce titre',
   'Talk to your guide': 'Parle à ton guide', 'ask out loud or type': 'à voix haute ou au clavier', 'Another song': 'Un autre titre', 'follow the music': 'suis la musique',
   'Share': 'Partager', 'what a friend sees': 'ce que voit un ami', 'Next': 'Ensuite', 'Swipe up': 'Glisse vers le haut', 'More of the story': 'La suite de l’histoire',
-  'End dig': 'Terminer', '🎙 Talk live': '🎙 En direct', '● Live · tap to stop': '● En direct · arrêter', 'Back to the reel': 'Retour aux cartes',
+  'End dig': 'Terminer', '🎙 Talk live': '🎙 En direct', '● Live · tap to stop': '● En direct · arrêter', 'Back to the reel': 'Retour aux cartes', 'Back to cards': 'Retour aux cartes',
   'Try again': 'Réessayer', 'ask the guide once more': 'redemande au guide', 'Your guide is finding where to begin…': 'Ton guide cherche par où commencer…',
   'Digging…': 'On creuse…', 'Digging deeper…': 'On creuse plus loin…', 'Following the music…': 'On suit la musique…', 'Asking your guide…': 'On demande à ton guide…',
   'Your guide is not answering': 'Ton guide ne répond pas', 'Listening… just talk.': 'J’écoute… parle.', 'Starting the microphone…': 'Activation du micro…',

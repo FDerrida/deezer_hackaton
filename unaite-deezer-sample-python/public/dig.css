@@ -811,3 +811,19 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 /* talk mode row: reel, mic, guide voice, heart. "Another song" is asked by voice there. */
 .story.talking #other { display: none; }
 .host-mute.on .wave { display: none; }
+
+/* ===== talk mode, tidier ===== */
+.kicker.asked { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: #d9c6ff; font-style: italic; }
+/* status line: small and calm, with a dot that breathes while listening */
+.hear { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #ffffffb8; min-height: 1.2em; }
+.story.talking .hear::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #7aefec; flex: none; animation: live-dot 1.8s ease-in-out infinite; }
+.story.talking .hear:empty::before { display: none; }
+/* the question field and its send arrow are one piece */
+.story .ask { position: relative; gap: 0; }
+.story .ask input { padding-right: 56px; height: 48px; background: #0f0d13b3; border: 1px solid #ffffff2e; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.story .ask .go-btn { position: absolute; right: 5px; top: 5px; width: 38px; height: 38px; min-height: 0; border-radius: 8px; font-size: 18px; }
+/* controls: the three round buttons sit together on the right; the exit is a quiet text button on the left */
+.story.talking .act.main { background: none; border-color: transparent; padding-left: 4px; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.story.talking .mic-mute:not(.host-mute) { margin-left: auto; }
+.story.talking .actions .react { margin-left: 0; }
+.story.talking .actions { row-gap: 10px; }
