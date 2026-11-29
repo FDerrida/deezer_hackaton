@@ -452,9 +452,12 @@ $('v-story').addEventListener('dblclick', event => { // double-tap the card: a h
 function renderDots() {
   const count = shared ? sharedCount : dig.cards.length;
   $('dots').replaceChildren(...Array.from({ length: count }, (_, i) => { // each mark has a faint one-word label for its card
-    const mark = el('i', (i <= dig.at ? 'on' : '') + (i === dig.at ? ' here' : '')), card = dig.cards[i];
+    const mark = el('i', (i <= dig.at ? 'on' : '') + (i === dig.at ? ' here' : Math.abs(i - dig.at) === 1 ? ' near' : '')), card = dig.cards[i];
     const word = shared ? '' : (card?.tag || (card?.asked ? 'you asked' : (card?.lens || '').replace(/^The /, '')));
     if (word) mark.append(el('u', '', word)); return mark; }));
+  // the active mark is long and stays centred; marks far from it are short and carry no label
+  const row = $('dots'), here = row.querySelector('.here');
+  if (here) row.scrollLeft = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
 }
 function renderCard(index, back) {
   dig.at = index; if (!shared) seen = Math.max(seen, index);

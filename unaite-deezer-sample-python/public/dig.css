@@ -772,3 +772,16 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 /* a headline never grows past four lines or runs off the screen */
 .title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+
+/* ===== progress marks: one row shared with the ✕. The active mark is long and labelled, its neighbours are medium
+   and faintly labelled, the rest are short ticks with no text. The row fades at both edges and keeps the active mark centred. ===== */
+.story .dots { top: 70px; left: 0; right: 62px; height: 26px; gap: 5px; align-items: flex-start; overflow: hidden; padding: 9px 26px 0 18px; scroll-behavior: smooth;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 26px), transparent 100%); }
+.story .dots i { flex: 0 0 16px; height: 3px; transition: flex-basis .3s ease; }
+.story .dots i.near { flex-basis: 58px; }
+.story .dots i.here { flex-basis: 104px; background: #fff; }
+.story .dots i u { display: none; top: 7px; font-size: 8.5px; }
+.story .dots i.near u { display: block; opacity: .3; }
+.story .dots i.here u { display: block; opacity: .78; }
+.app:has(#v-story:not([hidden])) .top { padding-top: 60px; }
+@media (min-width: 761px) { .story .dots { top: 24px; left: clamp(4px, 2vw, 30px); right: clamp(74px, 7vw, 110px); } }
