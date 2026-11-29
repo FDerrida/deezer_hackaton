@@ -55,7 +55,7 @@ const BEATS_FR = [
   ['Conclusion', 'N’écoute pas seulement. Creuse.', 'Deezer te dit déjà quoi écouter ensuite. Dig te dit d’où ça vient. La musique est un art, l’art c’est la culture, et maintenant tu peux la vivre en écoutant. N’écoute pas seulement. Creuse.'],
   ['Questions', 'Si on nous demande…', 'Est-ce vrai ? Aujourd’hui le guide doit s’appuyer sur des faits documentés et dire quand il n’est pas sûr, et nous avons vérifié nous-mêmes les histoires de cette démo. La suite : appuyer chaque histoire sur des sources fiables et sur ce que fournissent les artistes.'],
 ];
-let index = 0, left = 360, ticking = 0;
+let index = 0, left = 240, ticking = 0;
 // The presenter's own wording, typed on the page with "Edit text". Kept in this browser, per language and per slide.
 let edits = {}; try { edits = JSON.parse(localStorage.getItem('pitch-edits') || '{}'); } catch { edits = {}; }
 const editKey = () => (typeof LANG !== 'undefined' ? LANG : 'en') + ':' + index;
@@ -87,7 +87,7 @@ function showTime() { const m = Math.floor(Math.abs(left) / 60), s = Math.abs(le
 function startTimer() { if (ticking) return; ticking = setInterval(() => { left -= 1; showTime(); }, 1000); $('timer').textContent = 'Pause'; }
 function stopTimer() { clearInterval(ticking); ticking = 0; }
 $('timer').onclick = () => { if (ticking) { stopTimer(); $('timer').textContent = 'Resume'; } else startTimer(); };
-$('reset').onclick = () => { clearInterval(ticking); ticking = 0; left = 360; showTime(); $('timer').textContent = 'Start timer'; go(0); };
+$('reset').onclick = () => { clearInterval(ticking); ticking = 0; left = 240; showTime(); $('timer').textContent = 'Start timer'; go(0); };
 $('reload').onclick = () => { $('app').src = '/dig'; };
 // ---- checklist: what must be true before presenting. Ticks are remembered in this browser. ----
 const CHECKS = [
@@ -115,7 +115,7 @@ const CHECKS = [
     ['playing', 'The demo song is already playing', 'The pitch opens on the music. Do not start from silence.'],
     ['perm', 'Microphone permission already allowed', 'So no permission pop-up appears in front of the jury.'],
     ['question', 'Your spoken question is ready, and typed as a backup', 'If the room is loud or the microphone fails, type it and keep going.'],
-    ['timer', 'Timer reset to 6:00, script on the first beat', 'A teammate starts the timer when you say your first word.'],
+    ['timer', 'Timer reset to 4:00, script on the first beat', 'A teammate starts the timer when you say your first word.'],
     ['rules', 'Three rules for the stage', 'Do not read the screen to the jury. Do not explain the code unless asked. End on “Dig” and stop: no “thank you, any questions?”.'],
   ]],
 ];
@@ -511,7 +511,7 @@ function startPitch() {
   directing = true; document.activeElement?.blur?.();
   document.body.classList.add('director'); document.body.classList.remove('nohint');
   toggleChecks(false); index = 0; applyBeat(true); applyStage();
-  stopTimer(); left = 360; showTime(); startTimer();
+  stopTimer(); left = 240; showTime(); startTimer();
   $('pitch-start').textContent = L('Stop pitch', 'Quitter le pitch');
 }
 function stopPitch() {

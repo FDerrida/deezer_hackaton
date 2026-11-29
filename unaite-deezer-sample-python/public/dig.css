@@ -833,3 +833,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .story .dots i.near { flex: 2.6 0 58px; }
 .story .dots i.here { flex: 4.5 0 104px; }
 .story .dots { right: 66px; padding-right: 10px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 10px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 10px), transparent 100%); }
+
+/* the send arrow in the question field is a filled purple button */
+.story .ask .go-btn { background: var(--purple, #a238ff); border-color: transparent; color: #fff; }
+.story .ask .go-btn:hover { filter: brightness(1.12); }
