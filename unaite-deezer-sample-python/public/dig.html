@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DeezerDig</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700..900&family=Inter:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700;800;900&display=swap">
 <link rel="stylesheet" href="/dig.css">
 <script src="/voice-engine.js" defer></script>
 <script src="/dig.js" defer></script>
@@ -29,7 +29,7 @@
     <p id="trail" class="kicker"></p>
     <button id="now" class="now" hidden></button>
     <canvas id="eq" class="eq" aria-hidden="true"></canvas>
-    <button id="sound" class="pill">Sound: on</button>
+    <button id="sound" class="pill" hidden>🎙 Talk live</button>
     <button id="end" class="pill" hidden>End dig</button>
     <button id="home-link" class="pill" data-view="home">Back to Deezer</button>
   </header>
@@ -46,7 +46,16 @@
       <p class="side-note">Hackathon prototype built with the Deezer SDK and API. Not an official Deezer product.</p>
     </aside>
     <div class="home-main">
+      <header class="m-head m-only"><span class="m-avatar">U</span><h2>Home</h2><span class="m-icon"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"/></svg></span></header>
+      <div id="m-tiles" class="m-tiles m-only"></div>
+      <h3 class="m-only">More than streaming</h3>
+      <div class="m-more m-only">
+        <span class="m-tile-x blind"><b>Blind tests</b></span>
+        <span class="m-tile-x pods"><b>Podcasts</b></span>
+        <button class="m-tile-x digx" data-view="start"><b>Dig</b><i>New</i></button>
+      </div>
       <div class="searchbar"><span>Artists, tracks, podcasts…</span></div>
+      <h3 id="home-resume-title" hidden>Continue your dig</h3>
       <button id="home-resume" class="home-resume" hidden></button>
       <div class="dig-banner">
         <div><p class="kicker">New · DeezerDig</p><h2>Don’t just listen. Dig.</h2><p>Play a song, tap Dig, and hear the story behind it from your own guide.</p></div>
@@ -57,6 +66,15 @@
       <h3>From your artists</h3>
       <div id="home-tracks" class="h-tracks"><p class="hint dark">Loading your music…</p></div>
     </div>
+    <div id="m-mini" class="m-mini m-only" hidden>
+      <button id="m-toggle" class="m-play" aria-label="Play or pause">▶</button>
+      <button id="m-open" class="m-info" aria-label="Open the player"><b id="m-title"></b><span id="m-artist"></span></button>
+      <button id="m-dig" class="m-digpill">Dig</button>
+      <span class="m-icon"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z"/></svg></span><span class="m-icon"><svg viewBox="0 0 24 24"><path d="M6 5l10 7-10 7zM18 5v14"/></svg></span>
+    </div>
+    <nav class="m-tabs m-only" aria-label="Tabs">
+      <span class="on"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9l-2 4-4 2 2-4z"/></svg>Explore</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="16" rx="2"/><path d="M20 6v12M9 15V9l4-1"/></svg>Library</span><span><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>Search</span><span><svg viewBox="0 0 24 24"><path d="M3 9l4-5h10l4 5-9 11zM3 9h18M9 4l3 16 3-16"/></svg>Club</span>
+    </nav>
     <footer class="playerbar">
       <img id="pb-cover" alt="">
       <div class="pb-text"><b id="pb-title">Choose a song to play</b><span id="pb-artist"></span></div>
@@ -64,6 +82,32 @@
       <progress id="pb-progress" max="1" value="0" aria-label="Progress"></progress>
       <button id="pb-dig" class="pb-dig" disabled><canvas id="pb-eq" class="pb-eq" aria-hidden="true"></canvas>Dig</button>
     </footer>
+  </section>
+
+  <!-- PLAYER: Deezer's full-screen player on a phone, with Dig beside Lyrics on the cover -->
+  <section id="v-player" class="view player" hidden>
+    <img id="fp-bg" class="fp-bg" alt="">
+    <div class="fp-tint"></div>
+    <header class="fp-head">
+      <button id="fp-down" class="fp-icon" aria-label="Close the player"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+      <div><small>Now playing</small><b id="fp-head-title"></b></div>
+      <span class="fp-icon"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span>
+    </header>
+    <div class="fp-art">
+      <img id="fp-cover" alt="">
+      <span class="fp-hq">HQ</span>
+      <div class="fp-pills"><span class="fp-pill">Lyrics</span><button id="fp-dig" class="fp-pill dig">Dig</button></div>
+    </div>
+    <div class="fp-actions"><span class="fp-icon"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></svg></span><i></i><span class="fp-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span><span class="fp-icon"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z"/></svg></span></div>
+    <div class="fp-time"><span id="fp-elapsed">0:00</span><span id="fp-left">-0:00</span></div>
+    <progress id="fp-progress" max="1" value="0" aria-label="Progress"></progress>
+    <div class="fp-meta"><b id="fp-title"></b><span id="fp-artist"></span></div>
+    <div class="fp-controls">
+      <span class="fp-icon"><svg viewBox="0 0 24 24"><path d="M5 12a6 6 0 016-6h8M16 3l3 3-3 3M19 12a6 6 0 01-6 6H5M8 21l-3-3 3-3"/></svg></span><span class="fp-icon big"><svg viewBox="0 0 24 24"><path d="M18 5L8 12l10 7zM6 5v14"/></svg></span>
+      <button id="fp-toggle" class="fp-toggle" aria-label="Play or pause">❚❚</button>
+      <span class="fp-icon big"><svg viewBox="0 0 24 24"><path d="M6 5l10 7-10 7zM18 5v14"/></svg></span><span class="fp-icon"><svg viewBox="0 0 24 24"><path d="M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></span>
+    </div>
+    <p class="fp-foot">Tap <b>Dig</b> on the cover to hear the story behind this song</p>
   </section>
 
   <!-- START: where the dig begins, from the listener's own music -->
@@ -103,6 +147,7 @@
     <div class="actions">
       <button id="talk" class="act main"><span id="talk-label">Talk to your guide</span><small>ask out loud or type</small></button>
       <button id="other" class="act">Another song<small>follow the music</small></button>
+      <button id="share-now" class="act">Share<small>what a friend sees</small></button>
       <form id="ask" class="bar ask">
         <input id="ask-input" maxlength="300" placeholder="Ask your guide anything…" aria-label="Ask the guide">
         <button class="pill solid">Ask</button>
@@ -111,6 +156,26 @@
       <p id="hear" class="hear" aria-live="polite"></p>
       <p id="swipe" class="swipe">Swipe up for more</p>
     </div>
+  </section>
+
+  <!-- SHARED: what a friend receives, in the style of Deezer's lyrics screen -->
+  <section id="v-shared" class="view sharedv" hidden>
+    <img id="sh-photo" class="sh-photo" alt="">
+    <div class="sh-wash"></div>
+    <div class="sh-glow"></div>
+    <header class="sh-head">
+      <button id="sh-close" class="sh-x" aria-label="Close">✕</button>
+      <div><b id="sh-artist"></b><span id="sh-song"></span></div>
+      <span id="sh-count" class="sh-count"></span>
+    </header>
+    <p class="sh-tag">A dig from a friend</p>
+    <div id="sh-lines" class="sh-lines"></div>
+    <footer class="sh-foot">
+      <div class="sh-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="sh-covers" class="sh-covers"></div>
+      <button id="sh-further" class="sh-pill">Dig further from here</button>
+      <p class="sh-brand">Made with DeezerDig · Don’t just listen. Dig.</p>
+    </footer>
   </section>
 
   <!-- RECAP: what the listener keeps, and what a friend receives -->

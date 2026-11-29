@@ -10,7 +10,7 @@ const BEATS = [
     act: '', note: 'The four-in-ten figure is from the hackathon brief. Say “about”.' },
   { at: '0:45', name: 'Play, then Dig', title: 'A song is playing. I tap Dig.', demo: true,
     say: 'This is Deezer. I am listening to a song I like. I tap Dig, the artist fills the screen, and my guide tells me something I did not know.',
-    act: 'On the home page, tap an artist to play a song. Then tap the purple Dig button in the player bar.',
+    act: 'Tap a song on the home screen. Tap the mini player to open the full player. Then tap Dig on the cover, next to Lyrics.',
     note: 'The song must keep playing when the story opens. Wait for the first card before you speak.' },
   { at: '1:30', name: 'Swipe', title: 'I swipe, like a reel.', demo: true,
     say: 'No talking, no waiting. I swipe up for the next piece of the story, and the music follows it to another song.',

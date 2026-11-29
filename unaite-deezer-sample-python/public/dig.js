@@ -11,13 +11,20 @@ const dig = { start: '', cards: [], at: 0, seed: null, guide: '' };
 
 // What we ask of the guide for this experience (the team's guide reads this as listener notes).
 const NOTES = start => `This is DeezerDig. The listener tapped "Dig" on: ${start}.
-Speak like a friend who knows the backstage story of the music: the people, the city, the scene, the rivalry, the studio accident, the sample, who taught whom. Make it feel like good gossip about the culture around the song, and keep it true.
-Every turn: at most two short sentences, built around ONE surprising, well-documented fact, then one short inviting question.
-Only say what is documented. If you are not sure, say so. Never repeat rumours about anyone's private life.
+You are their source for hot culture gossip about music: the feud, the diss track, the chart battle, the stolen sample, the label fight, the night it all changed. Tell it like a tidbit a friend cannot wait to share: punchy, a little cheeky, straight to the juicy part. No history-lesson tone.
+FORMAT, every turn: "HEADLINE: " + a tabloid-style headline of at most seven words (no quotes, no full stop) + " || " + at most two short sentences on ONE surprising fact + one short teasing question.
+The gossip must be TRUE and publicly documented (interviews, releases, charts, credits). Never invent sessions, lawsuits, feuds, dates or quotes. If you know no documented story about this exact song, say so briefly and tell a famous documented story from its genre, scene or influences. No rumours about private life, health or relationships.
 Start by putting ONE song by or closely connected to ${start} in "play".
-When the listener says "Go deeper", stay on the same song and reveal another layer, without a new song.
-When the listener says "Another song", move to ONE connected song (a sample, an influence, a rival, a collaborator) and put it in "play".`;
+On "Go deeper": same song, another juicy layer, no new song.
+On "Another song": move to ONE connected song (sample, influence, rival, collaborator) and put it in "play".`;
+// The server refuses notes over 1500 characters; keep this text under about 1350 to leave room for the song name.
 
+let favourites = [];
+function notesFor(start) { // adds the listener's favourite artists when the server's 1500-character limit allows
+  const base = NOTES(start), names = favourites.filter(n => !start.includes(n)).slice(0, 5).join(', ');
+  const personal = names ? `\nPERSONAL: the listener's favourite artists include ${names}. When a real, documented link exists (collaboration, same scene, sample, influence), say it: "You have X in your favourites…". Never force a fake link.` : '';
+  return (base + personal).length <= 1480 ? base + personal : base;
+}
 function note(text) { $('msg').textContent = text || ''; if (text) setTimeout(() => { if ($('msg').textContent === text) $('msg').textContent = ''; }, 6000); }
 
 // ---- server calls ----
@@ -58,7 +65,7 @@ function show(next) {
   view = next;
   for (const section of document.querySelectorAll('.view')) section.hidden = section.id !== 'v-' + next;
   const inStory = next === 'story';
-  $('end').hidden = !inStory; $('now').hidden = !dig.cards.length || next === 'start' || next === 'guide';
+  $('end').hidden = !inStory; $('sound').hidden = !inStory; $('now').hidden = !dig.cards.length || next === 'start' || next === 'guide';
   if (next === 'home') { stopVoice(); renderWelcome(); }
   $('trail').textContent = inStory && dig.cards.length ? `Your dig · stop ${dig.at + 1}` : '';
   if (next === 'start' || next === 'guide') setPhoto('');
@@ -88,12 +95,34 @@ async function artistPhoto(name) {
   photos.set(name, url); return url;
 }
 
+// Several pictures for one artist, so every card looks different: the portrait, then artwork from their albums.
+// In the product this is where artists would add their own behind-the-scenes photos.
+const galleries = new Map();
+async function artistGallery(name) {
+  if (!name) return [];
+  if (galleries.has(name)) return galleries.get(name);
+  let list = [];
+  try {
+    const data = await gql('query DigGallery($q: String!) { search(query: $q) { results { artists(first: 1) { edges { node { picture { urls(pictureRequest: { width: 1000, height: 1000 }) } albums(first: 10) { edges { node { cover { urls(pictureRequest: { width: 1000, height: 1000 }) } } } } } } } } } }', { q: name });
+    const node = data.search?.results?.artists?.edges?.[0]?.node;
+    list = [first(node?.picture?.urls), ...(node?.albums?.edges || []).map(e => first(e.node?.cover?.urls))].filter(Boolean);
+    list = [...new Set(list)];
+  } catch { /* the single portrait is used instead */ }
+  galleries.set(name, list); return list;
+}
+
 // ---- player: Deezer SDK for full tracks, the public 30-second preview as a fallback ----
 let player = null, playerLoading = null, sdkLoading = null, playback = '';
 const clip = new Audio(); clip.loop = true;
 let isPlaying = false, nowPlaying = null;
-function setPlaying(on) { isPlaying = on; $('pb-toggle').textContent = on ? '❚❚' : '▶'; }
-clip.addEventListener('timeupdate', () => { if (playback === 'preview') { $('pb-progress').max = clip.duration || 30; $('pb-progress').value = clip.currentTime; } });
+const clock = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function setPlaying(on) { isPlaying = on; for (const id of ['pb-toggle', 'm-toggle', 'fp-toggle']) $(id).textContent = on ? '❚❚' : '▶'; }
+function setProgress(position, duration) {
+  const length = duration > 0 ? duration : 1;
+  for (const id of ['pb-progress', 'fp-progress']) { $(id).max = length; $(id).value = position || 0; }
+  $('fp-elapsed').textContent = clock(position); $('fp-left').textContent = '-' + clock(length - (position || 0));
+}
+clip.addEventListener('timeupdate', () => { if (playback === 'preview') setProgress(clip.currentTime, clip.duration || 30); });
 for (const name of ['playing', 'pause']) clip.addEventListener(name, () => { if (playback === 'preview') setPlaying(!clip.paused); });
 const VOLUME = 0.6, DUCKED = 0.1, TALK_VOLUME = 0.05;
 function loadSdk() {
@@ -112,7 +141,7 @@ async function initPlayer() {
   const instance = new DeezerPlayer();
   instance.subscribeOnPlayerError(() => note('Playback is not available for this track.'));
   instance.subscribeOnPlaybackStateChanged(s => { if (playback === 'sdk') setPlaying(s.playerState === 'Playing'); });
-  instance.subscribeOnPlaybackProgress(({ position, duration }) => { if (playback === 'sdk') { $('pb-progress').max = Math.max(1, duration || 1); $('pb-progress').value = position || 0; } });
+  instance.subscribeOnPlaybackProgress(({ position, duration }) => { if (playback === 'sdk') setProgress(position, duration); });
   await instance.init({
     app: { id: session.appId, name: 'DeezerDig', version: '0.2.0' }, debug: false,
     userProvider: async () => {
@@ -139,6 +168,10 @@ function stopMusic() { if (player && playback === 'sdk') player.pause(); clip.pa
 async function playSong(song) {
   stopMusic(); playback = ''; nowPlaying = song;
   $('pb-title').textContent = song.title; $('pb-artist').textContent = song.artist; if (song.cover) $('pb-cover').src = song.cover;
+  for (const id of ['m-title', 'fp-title', 'fp-head-title']) $(id).textContent = song.title;
+  for (const id of ['m-artist', 'fp-artist']) $(id).textContent = song.artist;
+  if (song.cover) { $('fp-cover').src = song.cover; $('fp-bg').src = song.cover; }
+  $('m-mini').hidden = false;
   $('pb-toggle').disabled = false; $('pb-dig').disabled = false;
   for (const row of document.querySelectorAll('.h-track')) row.classList.toggle('on', row.dataset.id === song.id);
   try {
@@ -227,10 +260,8 @@ async function speak(text) {
   } catch { /* the text is on screen even when the voice fails */ }
   if (run === voiceRun) { finishVoice = null; duck(false); }
 }
-$('sound').onclick = () => {
-  soundOn = !soundOn; $('sound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
-  if (soundOn) { audioReady(); volume(VOLUME); } else { stopVoice(); volume(0); }
-};
+// The header button starts the live voice session: the guide speaks each card, listens, and can be interrupted.
+$('sound').onclick = () => { if (view === 'story' && dig.cards.length && !busy) setTalk(!talk); };
 
 // ---- the equalizer: Deezer-style ovals that beat with the tempo and move with the guide's voice ----
 const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -278,12 +309,15 @@ async function findOnDeezer(song) {
 // Two layers. The reel: silent cards over the artist's photo, swiped like short video, while the song plays.
 // Talking: a separate mode where the guide speaks and answers. Cards are fetched ahead so swiping is instant.
 let talk = false, shared = false, sharedCount = 0, epoch = 0, chain = Promise.resolve(), aheadPending = false, waiting = false, seen = 0;
-const AHEAD = 2, MAX_CARDS = 14;
+const AHEAD = 4, MAX_CARDS = 20; // write the next batch while at least four cards are still unread
 const firstSentence = text => String(text || '').split(/(?<=[.!?])\s+/)[0];
 function guideCall(path, payload) { const run = chain.then(() => post(path, payload)); chain = run.catch(() => {}); return run; } // one call at a time
 function setBusy(on, label) { busy = on; $('v-story').classList.toggle('busy', on); $('other').disabled = on; if (on && label) $('kicker').textContent = label; }
 async function makeCard(turn, asked) {
+  const plain = text => { const box = document.createElement('textarea'); box.innerHTML = String(text || ''); return box.value; }; // "&eacute;" -> "é"
   const pick = (turn.play || [])[0], last = dig.cards[dig.cards.length - 1]?.song || dig.seed;
+  if (pick) { pick.title = plain(pick.title); pick.artist = plain(pick.artist); pick.reason = plain(pick.reason); }
+  turn.reply = plain(turn.reply);
   let song = last;
   if (pick && !(last && same(pick.title, last.title) && same(pick.artist, last.artist))) { // the guide moves to another song
     const d = pick.deezer || {};
@@ -291,7 +325,22 @@ async function makeCard(turn, asked) {
     if (!song.id) await findOnDeezer(song);
     song.photo = await artistPhoto(song.artist) || song.cover;
   }
-  return { text: turn.reply, title: song ? song.title : dig.start, artist: song?.artist || '', photo: song?.photo || '',
+  let body = String(turn.reply || '').trim(), headline = '';
+  // "HEADLINE: seven words || the story". The guide sometimes drops the label or the separator.
+  const labelled = /^\**\s*headline\s*:\**\s*/i.test(body), rest = body.replace(/^\**\s*headline\s*:\**\s*/i, '');
+  const cut = rest.search(/\s*\|\|\s*/), line = rest.search(/\n+/);
+  if (cut > 0) { headline = rest.slice(0, cut); body = rest.slice(cut).replace(/^[\s|]+/, ''); }
+  else if (labelled && line > 0) { headline = rest.slice(0, line); body = rest.slice(line).trim(); }
+  else if (labelled) { const words = rest.split(/\s+/); headline = words.slice(0, 7).join(' '); body = words.slice(7).join(' '); }
+  headline = headline.replace(/^["“*\s]+|["”*.\s]+$/g, '');
+  if (headline && headline === headline.toUpperCase()) headline = headline.toLowerCase().replace(/(^|\s)\p{L}/gu, c => c.toUpperCase()); // not shouting
+  if (!body) { body = headline; headline = ''; }
+  let photo = song?.photo || '';
+  if (song) { // a different picture on each card about the same artist
+    const gallery = await artistGallery(song.artist), used = dig.cards.filter(c => c.artist === song.artist).map(c => c.photo);
+    photo = gallery.find(url => !used.includes(url) && (used.length || url !== song.cover)) || gallery[used.length % (gallery.length || 1)] || photo;
+  }
+  return { text: body, headline, title: song ? song.title : dig.start, artist: song?.artist || '', photo,
     reason: song !== last ? (song?.reason || '') : '', asked: asked || '', song, end: !!turn.end };
 }
 function renderDots() {
@@ -301,8 +350,8 @@ function renderDots() {
 function renderCard(index, back) {
   dig.at = index; if (!shared) seen = Math.max(seen, index);
   const card = dig.cards[index];
-  $('kicker').textContent = shared ? `Shared with you${card.artist ? ' · ' + card.artist : ''}` : card.asked ? `You asked · ${card.asked}` : (card.artist || 'Your guide');
-  $('title').textContent = card.title; $('text').textContent = shared ? firstSentence(card.text) : card.text; $('reason').textContent = card.reason || '';
+  $('kicker').textContent = card.asked ? `You asked · ${card.asked}` : card.headline ? [card.artist, card.title].filter(Boolean).join(' · ') : (card.artist || 'Your guide');
+  $('title').textContent = card.headline || card.title; $('title').classList.toggle('news', !!card.headline); $('text').textContent = shared ? firstSentence(card.text) : card.text; $('reason').textContent = card.reason || '';
   const copy = $('copy'); copy.classList.remove('in', 'back'); void copy.offsetWidth; copy.classList.add('in'); if (back) copy.classList.add('back');
   renderDots();
   $('trail').textContent = shared ? `A dig from a friend · ${index + 1} of ${sharedCount}` : `Your dig · stop ${index + 1}`;
@@ -314,16 +363,28 @@ function renderCard(index, back) {
   if (talk) speak(card.text); else stopVoice();
   ensureAhead();
 }
-function ensureAhead() { // keep a couple of cards ready, so the next swipe does not wait for the guide
+let aheadFails = 0;
+const BATCH = 'Go deeper on this: give me the next THREE layers of the story, each a different angle. Write each one in the usual format (HEADLINE: … || …), and put a line with only ### between them. Same song, no new song.';
+function ensureAhead() { // keeps writing cards until four unread ones are waiting, so a swipe never waits
   const lastCard = dig.cards[dig.cards.length - 1];
   if (shared || aheadPending || view !== 'story' || !lastCard || lastCard.end || dig.cards.length >= MAX_CARDS || dig.cards.length - 1 - dig.at >= AHEAD) return;
   aheadPending = true; const mine = epoch;
-  guideCall('/api/voice/reply', { text: 'Go deeper on this.' }).then(turn => makeCard(turn)).then(card => {
-    aheadPending = false; if (mine !== epoch) return;
-    dig.cards.push(card);
-    if (waiting) { waiting = false; setBusy(false); renderCard(dig.at + 1); } else { renderDots(); ensureAhead(); }
+  // one card per request: the guide answers a single card in a few seconds, and ignores requests for several at once
+  guideCall('/api/voice/reply', { text: 'Go deeper on this, from a new angle.' }).then(async turn => {
+    const parts = String(turn.reply || '').split(/\s*#{3,}\s*/).map(part => part.trim()).filter(part => part.length > 20).slice(0, 4);
+    if (!parts.length) parts.push(turn.reply);
+    for (const [i, part] of parts.entries()) {
+      const card = await makeCard({ ...turn, reply: part, play: i ? [] : turn.play, end: turn.end && i === parts.length - 1 });
+      if (mine !== epoch) { aheadPending = false; return; }
+      dig.cards.push(card);
+      if (waiting) { waiting = false; setBusy(false); renderCard(dig.at + 1); } else renderDots();
+    }
+    aheadPending = false; aheadFails = 0; ensureAhead();
   }).catch(() => {
     aheadPending = false; if (mine !== epoch) return;
+    aheadFails += 1;
+    if (aheadFails <= 3) { setTimeout(() => { if (mine === epoch) ensureAhead(); }, 1500 * aheadFails); return; } // the AI service hiccups now and then: try again quietly
+    aheadFails = 0;
     if (waiting) { waiting = false; setBusy(false); note('The guide did not answer. Swipe again.'); renderCard(dig.at); }
   });
 }
@@ -340,6 +401,7 @@ async function tell(text, asked, label) { // a question, or a request for anothe
 function setTalk(on, quiet) {
   talk = on; $('v-story').classList.toggle('talking', on);
   $('talk-label').textContent = on ? 'Back to the reel' : 'Talk to your guide';
+  $('sound').textContent = on ? '● Live · tap to stop' : '🎙 Talk live'; $('sound').classList.toggle('live', on);
   if (!on) { stopVoice(); micStop(); duck(false); return; }
   audioReady(); duck(false);
   micStart().then(() => { if (talk && !quiet && !busy && dig.cards[dig.at]) speak(dig.cards[dig.at].text); });
@@ -355,7 +417,7 @@ async function startDig(start, resume, seed) {
   if (seed) { seed.photo ||= await artistPhoto(seed.artist) || seed.cover; if (mine === epoch) setPhoto(seed.photo); }
   else artistPhoto(start).then(url => { if (url && mine === epoch && !dig.cards.length) setPhoto(url); });
   try {
-    await guideCall('/api/voice/start', resume ? { mode: 'guide', language: 'en', resume: true } : { mode: 'guide', language: 'en', notes: NOTES(start) });
+    await guideCall('/api/voice/start', resume ? { mode: 'guide', language: 'en', resume: true } : { mode: 'guide', language: 'en', notes: notesFor(start) });
     const opener = resume ? 'Pick up where we left off, and take me to one new connected song. Put it in play.'
       : seed ? `I am listening to "${seed.title}" by ${seed.artist} right now. Keep exactly this song in play and tell me the story behind it.`
       : `Start my dig from ${start}. Put one song in play and tell me the story behind it.`;
@@ -370,6 +432,7 @@ async function startDig(start, resume, seed) {
   }
 }
 function step(by) {
+  if (view === 'shared') { sharedGo(sharedAt + by); return; }
   if (view !== 'story' || !dig.cards.length || busy) return;
   const to = dig.at + by, limit = shared ? sharedCount : dig.cards.length;
   if (to < 0) return;
@@ -389,27 +452,31 @@ document.addEventListener('keydown', event => {
   if (view !== 'story' || event.target.tagName === 'INPUT') return;
   if (event.key === 'ArrowDown' || event.key === ' ') { event.preventDefault(); step(1); }
   if (event.key === 'ArrowUp') { event.preventDefault(); step(-1); }
-  if (event.key === 'ArrowRight' && !shared) $('other').click();
+  if (event.key === 'ArrowRight' && view === 'story') $('other').click();
 });
 let touch = null, wheelLock = 0;
-$('v-story').addEventListener('pointerdown', event => { touch = event.target.closest('button, input') ? null : [event.clientX, event.clientY]; });
-$('v-story').addEventListener('pointerup', event => {
+const swiping = () => view === 'story' || view === 'shared';
+document.addEventListener('pointerdown', event => { touch = swiping() && !event.target.closest('button, input, a') ? [event.clientX, event.clientY] : null; });
+document.addEventListener('pointermove', event => { // act as soon as the finger has travelled, so a lost "up" event cannot swallow the swipe
   if (!touch) return;
-  const dx = event.clientX - touch[0], dy = event.clientY - touch[1]; touch = null;
-  if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) step(dy < 0 ? 1 : -1);
-  else if (dx < -80 && Math.abs(dx) > Math.abs(dy) && !shared) $('other').click();
+  const dx = event.clientX - touch[0], dy = event.clientY - touch[1];
+  if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) { touch = null; step(dy < 0 ? 1 : -1); }
+  else if (dx < -70 && Math.abs(dx) > Math.abs(dy) && view === 'story') { touch = null; $('other').click(); }
 });
-$('v-story').addEventListener('wheel', event => {
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { touch = null; });
+document.addEventListener('dragstart', event => { if (swiping()) event.preventDefault(); });
+document.addEventListener('wheel', event => {
+  if (!swiping()) return;
   event.preventDefault();
-  if (Math.abs(event.deltaY) < 12 || performance.now() < wheelLock) return;
-  wheelLock = performance.now() + 700; step(event.deltaY > 0 ? 1 : -1);
+  if (Math.abs(event.deltaY) < 8 || performance.now() < wheelLock) return;
+  wheelLock = performance.now() + 650; step(event.deltaY > 0 ? 1 : -1);
 }, { passive: false });
 
 // ---- the end of a dig: one card to keep, and the same reel for a friend ----
 const songsSeen = () => dig.cards.slice(0, seen + 1).map(c => c.song).filter((s, i, all) => s && all.indexOf(s) === i);
 function saveMemory() {
   const song = dig.cards[dig.at]?.song;
-  try { localStorage.setItem('dig-last', JSON.stringify({ start: dig.start, song: song && { title: song.title, artist: song.artist }, stops: seen + 1, at: Date.now() })); } catch { /* storage unavailable */ }
+  try { localStorage.setItem('dig-last', JSON.stringify({ start: dig.start, song: song && { title: song.title, artist: song.artist, cover: song.cover || '' }, stops: seen + 1, at: Date.now() })); } catch { /* storage unavailable */ }
 }
 function recapTitle() {
   const songs = songsSeen(), from = songs[0]?.artist, to = songs[songs.length - 1]?.artist;
@@ -425,22 +492,45 @@ function renderRecap() {
 function finish() {
   if (shared) { closeShared(); return; }
   epoch += 1; waiting = false; setBusy(false); stopVoice(); stopMusic(); setTalk(false);
-  if (!dig.cards.length) { show('start'); return; }
+  if (!dig.cards.length) { show(dig.seed ? 'home' : 'start'); return; }
   chain.then(() => post('/api/voice/finish')).catch(() => {}); // the team's service stores the conversation, so it can be resumed
   $('recap-status').textContent = ''; $('save').disabled = false; $('save').textContent = 'Save as Deezer playlist';
   setPhoto(dig.cards[seen]?.photo || ''); renderRecap(); show('recap'); renderWelcome();
 }
-function openShared() { // what a friend receives: the same reel, shorter, with the songs playing
-  shared = true; sharedCount = seen + 1; setTalk(false);
-  $('v-story').classList.add('shared'); show('story'); $('end').textContent = 'Close';
-  renderCard(0);
+// What a friend receives: one screen in the style of Deezer's lyrics view. A headline and one line per stop;
+// the stop in focus is bright, the others dim, and its song plays.
+const SHARED_COLOURS = ['#52500a', '#5a1f4a', '#0f3d4a', '#5a2a0f', '#2a1f5a'];
+let sharedAt = 0;
+function openShared() {
+  if (!dig.cards.length) return;
+  shared = true; sharedCount = seen + 1; setTalk(false); stopVoice();
+  $('sh-lines').replaceChildren(...dig.cards.slice(0, sharedCount).map((card, i) => {
+    const block = el('div', 'sh-stop'); // not a button: a swipe may start on it
+    block.append(el('b', '', card.headline || card.title), el('span', '', firstSentence(card.text)));
+    block.onclick = () => sharedGo(i); return block;
+  }));
+  $('sh-covers').replaceChildren(...dig.cards.slice(0, sharedCount).map((card, i) => { const img = el('img'); img.alt = ''; img.dataset.at = i; img.src = card.song?.cover || card.photo || ''; return img; }));
+  show('shared'); sharedGo(0);
 }
-function closeShared() {
-  shared = false; $('v-story').classList.remove('shared'); $('end').textContent = 'End dig';
-  stopMusic(); renderRecap(); show('recap');
+function sharedGo(to) {
+  if (to < 0 || to >= sharedCount) return;
+  sharedAt = to; const card = dig.cards[to], blocks = [...$('sh-lines').children];
+  blocks.forEach((block, i) => block.classList.toggle('on', i === to));
+  blocks[to].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  $('v-shared').style.setProperty('--c', SHARED_COLOURS[to % SHARED_COLOURS.length]);
+  if (card.photo) $('sh-photo').src = card.photo;
+  for (const img of $('sh-covers').children) img.classList.toggle('on', Number(img.dataset.at) === to);
+  $('sh-artist').textContent = card.artist || 'A dig from a friend'; $('sh-song').textContent = card.song ? card.song.title : '';
+  $('sh-count').textContent = `${to + 1} / ${sharedCount}`;
+  if (card.song && card.song !== nowPlaying) playSong(card.song);
 }
+let sharedFrom = 'recap';
+function closeShared() { shared = false; if (sharedFrom === 'story') { show('story'); renderCard(Math.min(dig.at, dig.cards.length - 1)); return; } stopMusic(); if (!dig.cards.length) { show('home'); return; } renderRecap(); show('recap'); }
+$('sh-close').onclick = closeShared;
+$('sh-further').onclick = () => { const song = dig.cards[sharedAt]?.song; shared = false; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
 $('end').onclick = finish;
-$('share').onclick = openShared;
+$('share').onclick = () => { sharedFrom = 'recap'; openShared(); };
+$('share-now').onclick = () => { if (busy || !dig.cards.length) return; sharedFrom = 'story'; openShared(); };
 $('further').onclick = () => { const song = dig.cards[dig.at]?.song; shared = false; $('end').textContent = 'End dig'; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
 $('save').onclick = async () => {
   const ids = songsSeen().map(s => s.id).filter(Boolean);
@@ -461,6 +551,13 @@ function renderWelcome() {
   for (const id of ['resume', 'home-resume']) {
     const button = $(id); button.hidden = !last?.song;
     if (!last?.song) continue;
+    if (id) { // a plain Deezer list row: cover, title, artist
+      const cover = el('img'); cover.alt = ''; if (last.song.cover) cover.src = last.song.cover;
+      else artistPhoto(last.song.artist).then(src => { if (src) cover.src = src; }).catch(() => {});
+      const text = el('span', 'hr-text'); text.append(el('b', '', last.song.title), el('span', '', `${last.song.artist} · your dig stopped here`));
+      button.replaceChildren(cover, text, el('i', '', 'Continue'));
+      if (id === 'home-resume') $('home-resume-title').hidden = false;
+    } else
     button.replaceChildren(el('small', '', 'Welcome back · your dig continues'), document.createTextNode(`Last time you stopped at ${last.song.title} by ${last.song.artist}. Pick it up →`));
     button.onclick = () => startDig(last.start || last.song.artist, true);
   }
@@ -468,13 +565,13 @@ function renderWelcome() {
 async function loadDoors() {
   let artists = [];
   try {
-    const data = await gql('query DigArtists { me { favorites { artists { edges { node { id name picture { urls(pictureRequest: { width: 500, height: 500 }) } } } } } } }');
-    artists = (data.me?.favorites?.artists?.edges || []).map(e => e.node).slice(0, 4);
+    const data = await gql('query DigArtists { me { favorites { artists { edges { node { id name picture { urls(pictureRequest: { width: 1000, height: 1000 }) } } } } } } }');
+    artists = (data.me?.favorites?.artists?.edges || []).map(e => e.node).slice(0, 6);
   } catch { /* handled below */ }
   const doors = $('doors'); doors.replaceChildren();
   for (const a of artists) {
     const door = el('button', 'door'), img = el('img'), label = el('span'); img.alt = ''; const src = first(a.picture?.urls); if (src) img.src = src;
-    label.append(el('b', '', a.name), el('i', '', 'Dig from here →')); door.append(img, label);
+    label.append(el('small', '', 'From your favourites'), el('b', '', a.name), el('i', '', 'Dig from here →')); door.append(img, label);
     door.onclick = () => startDig(a.name); doors.append(door);
   }
   if (!artists.length) doors.append(el('p', 'hint', 'I do not know your music yet. Name an artist below.'));
@@ -485,6 +582,7 @@ async function loadHome() {
   try {
     const data = await gql(`query DigHome { me { favorites { artists { edges { node { id name picture { urls(pictureRequest: { width: 300, height: 300 }) } topTracks(first: 2) { edges { node { ${TRACK_FIELDS} } } } } } } } } }`);
     artists = (data.me?.favorites?.artists?.edges || []).map(e => e.node).slice(0, 8);
+    favourites = artists.map(a => a.name);
   } catch { /* shown as empty below */ }
   const row = $('home-artists'); row.replaceChildren();
   const songs = [];
@@ -496,6 +594,15 @@ async function loadHome() {
     row.append(card);
   }
   if (!artists.length) row.append(el('p', 'hint dark', 'No favourite artists on this account yet.'));
+  const tiles = $('m-tiles'); tiles.replaceChildren();
+  const tile = (label, src, round, onclick) => {
+    const b = el('button', 'm-tile' + (round ? ' round' : ''));
+    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else b.append(el('span', 'heart'));
+    b.append(el('b', '', label)); b.onclick = onclick; tiles.append(b);
+  };
+  tile('Favourite tracks', '', false, () => { if (songs[0]) playSong(songs[0]); });
+  artists.slice(0, 3).forEach(a => tile(a.name, first(a.picture?.urls), true, () => { const s = songs.find(x => x.artist === a.name); if (s) playSong(s); }));
+  songs.filter((s, i) => i % 2 === 1).slice(0, 4).forEach(s => tile(s.title, s.cover, false, () => playSong(s)));
   const list = $('home-tracks'); list.replaceChildren();
   for (const song of songs.slice(0, 12)) {
     const item = el('button', 'h-track'), img = el('img'), text = el('div'); item.dataset.id = song.id; img.alt = ''; if (song.cover) img.src = song.cover;
@@ -504,11 +611,16 @@ async function loadHome() {
   }
   if (!songs.length) list.append(el('p', 'hint dark', 'No songs to show yet. Use Dig in the menu to start from any artist.'));
 }
-$('pb-toggle').onclick = () => {
+function togglePlay() {
   if (playback === 'sdk' && player) { if (isPlaying) player.pause(); else player.play(); }
   else if (playback === 'preview') { if (clip.paused) clip.play().catch(() => {}); else clip.pause(); }
-};
-$('pb-dig').onclick = () => { if (nowPlaying) startDig(`${nowPlaying.title} by ${nowPlaying.artist}`, false, nowPlaying); };
+}
+function digNow() { if (nowPlaying) startDig(`${nowPlaying.title} by ${nowPlaying.artist}`, false, nowPlaying); }
+for (const id of ['pb-toggle', 'm-toggle', 'fp-toggle']) $(id).onclick = togglePlay;
+for (const id of ['pb-dig', 'm-dig', 'fp-dig']) $(id).onclick = digNow;
+$('m-open').onclick = () => show('player');   // the mini player opens the full-screen player
+$('pb-cover').onclick = () => { if (nowPlaying) show('player'); };
+$('fp-down').onclick = () => show('home');
 function drawMini(now) { // the small equalizer inside the Dig button
   const canvas = $('pb-eq'), w = canvas.clientWidth, h = canvas.clientHeight;
   if (w && h) {
