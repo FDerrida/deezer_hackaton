@@ -98,7 +98,9 @@ sentences, with contractions and a natural lead-in (vary it: "Okay, so...", "Get
 In SAY only, write numbers as words. In TEXT and HEADLINE keep digits (2020, 39 days). Never translate or change names
 of artists, songs, albums or groups, in any field.
 Example line:
-SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before. | unity"""
+SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before. | unity
+LANGUAGE: write every HEADLINE, TEXT, SAY and TAG in {language}, in natural everyday {language}, including the TAG and the lead-ins of SAY: no English words such as "Get this" or "Okay, so" unless {language} is English (in French, for example: "Bon, écoute ça.", "Figure-toi que…", "Alors voilà."). The examples and the style notes above are in English only to show the tone: follow the tone, never their language. Keep only the LENS label exactly as given, in English capitals, and never translate names of artists, songs or albums.
+"""
 
 
 def research(client, model, subject, language='English', count=6, avoid=(), listener='', seen=(), guide=''):
@@ -190,7 +192,8 @@ No invented events, dates or quotes. Nothing about private life. Write in {langu
 {('Answer in the voice of this guide: ' + guide) if guide else ''}
 {flavour(2, guide)}Output exactly one line, nothing else:
 HEADLINE (at most five words) | TEXT (one or two short sentences, at most 34 words, built on a concrete fact; keep digits such as 2020) | IMAGE (the one real person, band or place this is about) | SAY (the same answer said out loud to a friend: very short sentences, contractions; in SAY only, numbers as words)
-Never change the names of artists, songs or groups.""")
+Never change the names of artists, songs or groups.
+LANGUAGE: write HEADLINE, TEXT and SAY in {language}, in natural everyday {language}. Any example or style note above is in English only to show the tone.""")
     parts = _fields(text, 2)
     if not parts or not sources:
         return None
