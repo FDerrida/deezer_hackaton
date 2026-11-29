@@ -915,7 +915,11 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         except Exception:
             return error('image_failed', 502)
         page = next(iter(pages.values()), {})
-        image = (page.get('thumbnail') or {}).get('source', '')
+        thumb = page.get('thumbnail') or {}
+        image = thumb.get('source', '')
+        # A small original stretched over a whole phone screen looks blurred: only pictures that are big enough.
+        if int(thumb.get('width') or 0) < 800 or int(thumb.get('height') or 0) < 600:
+            image = ''
         if not image.startswith(('https://upload.wikimedia.org/', 'https://thumb.wikimedia.org/')):
             return jsonify(image='', page='')
         return jsonify(image=image, page=page.get('fullurl', ''), title=page.get('title', ''))
@@ -936,16 +940,31 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
         if (not isinstance(subject, str) or not 2 <= len(subject.strip()) <= 200 or language not in LANGUAGES
                 or not isinstance(avoid, list) or len(avoid) > 30 or not all(isinstance(a, str) and len(a) <= 120 for a in avoid)):
             return error('invalid_request', 400)
-        cards = None
-        # The fast model answers in about two seconds but now and then skips the search: ask it up to three times first.
-        for model in [voice.model, voice.model, voice.model, 'gemini-3.5-flash']:
+        # The fast model answers in about two seconds, but now and then it skips the search and returns nothing usable.
+        # So two requests go out together and the first one with sourced cards wins; if both miss, one more pair.
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        def attempt():
             try:
-                cards = dig_research(voice.llm, model, subject.strip(), LANGUAGES[language], avoid=avoid, listener=listener, seen=seen, guide=guide)
-                if cards:
-                    break
-                log.warning('Dig research on %s returned no sourced card, trying the next model', model)
+                return dig_research(voice.llm, voice.model, subject.strip(), LANGUAGES[language], avoid=avoid,
+                                    listener=listener, seen=seen, guide=guide)
             except Exception as exc:  # no billing for search, a usage limit, a network error
-                log.warning('Dig research failed on %s (%s): %s', model, type(exc).__name__, str(exc)[:160])
+                log.warning('Dig research failed (%s): %s', type(exc).__name__, str(exc)[:160])
+                return None
+
+        cards = None
+        for round_number in range(2):
+            pool = ThreadPoolExecutor(max_workers=2)
+            try:
+                for done in as_completed([pool.submit(attempt) for _ in range(2)]):
+                    if done.result():
+                        cards = done.result()
+                        break
+            finally:
+                pool.shutdown(wait=False)
+            if cards:
+                break
+            log.warning('Dig research: no sourced card in round %s', round_number + 1)
         if not cards:
             return error('research_failed', 502)
         return jsonify(cards=cards)

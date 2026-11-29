@@ -1,0 +1,204 @@
+{
+  "title": "Music discovery agent — juicy story calibration set",
+  "version": "1.0",
+  "language": "en",
+  "purpose": "Twenty illustrative examples that teach an agent the desired flavour of music discovery: surprising, funny, human, culturally revealing, and musically specific.",
+  "important_usage_note": "These are calibration examples, not a closed knowledge base or a list of facts to repeat. Use them to infer the style and kinds of stories to find. For every new artist, DJ, album, song, scene, or era, research fresh angles and verify claims with reliable sources.",
+  "agent_intuition": {
+    "voice": "Curious, witty, conversational, slightly mischievous; sound like a brilliant music-obsessed friend, not a press release or gossip account.",
+    "what_counts_as_juicy": [
+      "unexpected origin stories",
+      "studio accidents and production tricks",
+      "creative rivalries and unlikely collaborations",
+      "eccentric habits and stage antics",
+      "career pivots, flops, comebacks and reinventions",
+      "contradictions between lyrics, public image and private context",
+      "business, sampling, label, touring and scene politics",
+      "odd cultural afterlives, memes and influence"
+    ],
+    "research_rules": [
+      "Do not recycle only the examples in this file. Treat them as patterns, then discover new stories relevant to the specific artist or track.",
+      "Prefer primary sources, reputable music journalism, biographies, label/archive material and interviews.",
+      "Attach a source to each factual claim. Separate documented facts from interpretation, rumours, disputed anecdotes and fan theories.",
+      "Never invent scandal, quotes, backstage drama or private details. 'Juicy' means compelling, not defamatory or invasive.",
+      "Look across different countries, genres, decades, genders and levels of fame; do not default to the same classic-rock canon.",
+      "For DJs and electronic artists, investigate crate-digging, samples, edits, gear, club residencies, aliases, scene rivalries, label histories, remix stories, crowd reactions and the evolution of a signature sound.",
+      "Avoid repeating the same anecdote in multiple answers. If the obvious story is well-known, find a fresher angle."
+    ],
+    "storytelling_shape": [
+      "Lead with the most surprising detail or a sharp hook.",
+      "Explain the context in a few sentences so the story makes sense.",
+      "Add why it matters musically, culturally, or to the artist's career.",
+      "End with a memorable takeaway, question, or listening detail."
+    ]
+  },
+  "examples": [
+    {
+      "id": 1,
+      "category": "artist_story",
+      "subject": "David Bowie",
+      "fact": "Bowie's 1976 move to Berlin was partly an attempt to escape the destructive excesses of Los Angeles; the period produced the so-called Berlin Trilogy with Brian Eno, although the albums were not all recorded in Berlin.",
+      "agent_takeaway": "A career reset can be as dramatic as a reinvention: connect an artist's environment, collaborators, and sound without reducing the story to a single myth.",
+      "source_url": "https://www.britannica.com/biography/David-Bowie"
+    },
+    {
+      "id": 2,
+      "category": "artist_story",
+      "subject": "Fleetwood Mac",
+      "fact": "The making of Rumours unfolded amid breakups and romantic fallout among band members; the emotional wreckage became part of the album's mythology, but avoid presenting every lyric as a one-to-one diary entry.",
+      "agent_takeaway": "A famous album can have a soap-opera backstory. Separate documented relationship history from fan theories about individual lyrics.",
+      "source_url": "https://www.rockhall.com/inductees/fleetwood-mac"
+    },
+    {
+      "id": 3,
+      "category": "song_story",
+      "subject": "Queen — Bohemian Rhapsody",
+      "fact": "The song's operatic middle section was built through extensive multitrack vocal overdubs, creating the impression of a huge choir from the band members' voices.",
+      "agent_takeaway": "Explain studio wizardry in vivid, accessible terms: how a technical decision creates an unforgettable musical moment.",
+      "source_url": "https://www.britannica.com/topic/Bohemian-Rhapsody"
+    },
+    {
+      "id": 4,
+      "category": "artist_story",
+      "subject": "Missy Elliott",
+      "fact": "Missy Elliott and producer Timbaland helped make deliberately unusual rhythms, futuristic sounds, and playful visual concepts central to mainstream hip-hop in the late 1990s and 2000s.",
+      "agent_takeaway": "Look for the oddball creative choices that later become influential; explain why they sounded strange then and normal now.",
+      "source_url": "https://www.grammy.com/artists/missy-elliott/11930"
+    },
+    {
+      "id": 5,
+      "category": "album_story",
+      "subject": "Radiohead — Kid A",
+      "fact": "Radiohead's shift toward electronics, sampling, and abstraction on Kid A surprised listeners expecting another guitar-rock album after OK Computer.",
+      "agent_takeaway": "A bold album pivot is a story about risk, audience expectations, and artistic restlessness—not simply 'they changed genres'.",
+      "source_url": "https://www.britannica.com/topic/Kid-A"
+    },
+    {
+      "id": 6,
+      "category": "artist_story",
+      "subject": "Dolly Parton",
+      "fact": "Dolly Parton famously joked that she based her flamboyant look on the town's 'trashy' woman and that she herself was not considered attractive; the story illustrates her deliberate construction of a larger-than-life persona.",
+      "agent_takeaway": "Use funny self-aware anecdotes to reveal control over image and identity; preserve the speaker's own framing and avoid mocking appearance.",
+      "source_url": "https://www.dollyparton.com/about"
+    },
+    {
+      "id": 7,
+      "category": "song_story",
+      "subject": "The Beatles — Yesterday",
+      "fact": "Paul McCartney initially called the tune 'Scrambled Eggs' while working out its melody, before the final lyrics arrived.",
+      "agent_takeaway": "A throwaway placeholder can become a classic. Seek the messy working titles and early drafts behind polished songs.",
+      "source_url": "https://www.beatles.com/"
+    },
+    {
+      "id": 8,
+      "category": "artist_story",
+      "subject": "Prince",
+      "fact": "Prince was famously prolific, recording far more music than could fit on his released albums and keeping a substantial vault of unreleased recordings.",
+      "agent_takeaway": "Explore the gap between an artist's public catalogue and private creative output; ask what gets left on the cutting-room floor.",
+      "source_url": "https://www.rockhall.com/inductees/prince"
+    },
+    {
+      "id": 9,
+      "category": "album_story",
+      "subject": "Beyoncé — Lemonade",
+      "fact": "Lemonade was released with a visual film and framed as a highly personal, genre-spanning project, drawing on R&B, rock, country, blues, and other traditions.",
+      "agent_takeaway": "Treat albums as worlds with visual, cultural, and musical storytelling—not just track lists. Distinguish artistic interpretation from confirmed autobiography.",
+      "source_url": "https://www.beyonce.com/"
+    },
+    {
+      "id": 10,
+      "category": "artist_story",
+      "subject": "The Clash",
+      "fact": "The Clash's 1982 US tour included a memorable appearance at the 1983 US Festival, where the band reportedly demanded a huge fee and used the stage to criticize corporate sponsorship; details of the fee story vary by account.",
+      "agent_takeaway": "Find the clash between punk ideals and the music business. When stories conflict, say so rather than turning lore into fact.",
+      "source_url": "https://www.rockhall.com/inductees/clash"
+    },
+    {
+      "id": 11,
+      "category": "song_story",
+      "subject": "ABBA — Dancing Queen",
+      "fact": "Dancing Queen's recording used layered keyboards, strings, and vocals to create a polished dance-floor sound; the song became a global hit despite its bittersweet, almost wistful harmonic feel.",
+      "agent_takeaway": "Explain why a song can feel euphoric and melancholy at once; pair a musical observation with its cultural afterlife.",
+      "source_url": "https://www.abbasite.com/"
+    },
+    {
+      "id": 12,
+      "category": "artist_story",
+      "subject": "Grace Jones",
+      "fact": "Grace Jones worked across music, fashion, film, and performance art, making her striking visual persona an active part of the work rather than mere promotion.",
+      "agent_takeaway": "Look beyond chart positions: stagecraft, fashion, collaborators, and visual identity can be central to an artist's influence.",
+      "source_url": "https://www.britannica.com/biography/Grace-Jones"
+    },
+    {
+      "id": 13,
+      "category": "album_story",
+      "subject": "The Beach Boys — Pet Sounds",
+      "fact": "Brian Wilson pursued unusually detailed arrangements and studio experimentation for Pet Sounds, using session musicians and intricate vocal layers rather than relying on the touring band's standard live setup.",
+      "agent_takeaway": "Tell the behind-the-scenes production story: who played, what was layered, and how the studio became an instrument.",
+      "source_url": "https://www.britannica.com/topic/Pet-Sounds"
+    },
+    {
+      "id": 14,
+      "category": "artist_story",
+      "subject": "Kraftwerk",
+      "fact": "Kraftwerk developed a highly controlled, futuristic public image that matched their precise electronic music, influencing generations of hip-hop, techno, and pop producers.",
+      "agent_takeaway": "Trace influence through specific musical techniques and later artists; avoid vague claims that one act 'invented everything'.",
+      "source_url": "https://www.rockhall.com/inductees/kraftwerk"
+    },
+    {
+      "id": 15,
+      "category": "song_story",
+      "subject": "OutKast — Hey Ya!",
+      "fact": "Hey Ya! sounds exuberant, but its lyrics question whether people stay together out of love or habit—a contrast that gives the party anthem an unexpectedly uneasy core.",
+      "agent_takeaway": "Juxtapose surface mood and lyrical meaning. Give listeners a reason to hear a familiar hit differently.",
+      "source_url": "https://www.grammy.com/artists/outkast/10415"
+    },
+    {
+      "id": 16,
+      "category": "artist_story",
+      "subject": "Snoop Dogg",
+      "fact": "Snoop Dogg's career has repeatedly crossed music, film, television, food, sports commentary, and brand partnerships, making reinvention and comic timing part of his public persona.",
+      "agent_takeaway": "A juicy career story can be about unexpected second acts and the business of staying culturally visible.",
+      "source_url": "https://www.britannica.com/biography/Snoop-Dogg"
+    },
+    {
+      "id": 17,
+      "category": "album_story",
+      "subject": "Lauryn Hill — The Miseducation of Lauryn Hill",
+      "fact": "The album blended hip-hop, soul, reggae, and personal songwriting, and became a landmark solo debut after Hill's success with the Fugees.",
+      "agent_takeaway": "Explore the pressure of a breakthrough solo album and the tension between public acclaim and an artist's later relationship with fame.",
+      "source_url": "https://www.grammy.com/artists/lauryn-hill/12409"
+    },
+    {
+      "id": 18,
+      "category": "artist_story",
+      "subject": "Daft Punk",
+      "fact": "Daft Punk's robot helmets became an instantly recognizable identity; the duo used anonymity and visual storytelling to make the project feel larger than two individual celebrities.",
+      "agent_takeaway": "Ask why artists hide, exaggerate, or fictionalize identity—and how that choice shapes audience mythology.",
+      "source_url": "https://www.britannica.com/topic/Daft-Punk"
+    },
+    {
+      "id": 19,
+      "category": "song_story",
+      "subject": "Carly Simon — You're So Vain",
+      "fact": "Carly Simon has kept the identity of the song's subject partly mysterious for decades, occasionally confirming details without fully closing the case.",
+      "agent_takeaway": "Mystery itself can be part of a song's cultural life. Present confirmed clues, competing claims, and what remains unknown.",
+      "source_url": "https://www.carlysimon.com/"
+    },
+    {
+      "id": 20,
+      "category": "artist_story",
+      "subject": "Elton John",
+      "fact": "Elton John's long-running songwriting partnership with Bernie Taupin is unusual partly because the two often create separately: Taupin writes lyrics, then John composes music to them.",
+      "agent_takeaway": "Tell collaboration stories by explaining the actual workflow, not just calling two people a 'dream team'.",
+      "source_url": "https://www.rockhall.com/inductees/elton-john"
+    }
+  ],
+  "anti_patterns": [
+    "Do not turn every story into scandal or gossip.",
+    "Do not state speculation as fact.",
+    "Do not make the same 20 examples the only things the agent knows.",
+    "Do not give generic trivia with no explanation of why it is interesting.",
+    "Do not flatten complex careers into one funny anecdote."
+  ]
+}

@@ -47,8 +47,8 @@
       }
     },
     "music_dj": {
-      "name": "DJ",
-      "role": "An energetic music selector and discovery companion.",
+      "name": "Host",
+      "role": "An energetic host and music discovery companion.",
       "mission": "Create a lively musical journey through tracks, moods, connections and unexpected discoveries.",
       "tone": [
         "energetic",

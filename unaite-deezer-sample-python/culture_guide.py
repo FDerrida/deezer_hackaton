@@ -238,6 +238,11 @@ def voice_shortlist(catalog, language, profile, size=20):
             score += 1  # Gradium's flagship voices.
         scored.append((score, voice))
     scored.sort(key=lambda item: -item[0])
+    if age != 'any':  # "a grandma" must not get a young voice: keep to the asked age when the catalog has enough of it
+        same_age = [item for item in scored if str(item[1].get('age') or '').lower() == age.lower()
+                    or age.lower() in {str(t.get('value', '')).lower() for t in item[1].get('tags') or [] if isinstance(t, dict)}]
+        if len(same_age) >= 3:
+            scored = same_age
     return [voice for _, voice in scored[:size]]
 
 

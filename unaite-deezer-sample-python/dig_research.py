@@ -4,7 +4,64 @@ One Gemini request with Google Search grounding returns several short stories ab
 around it, each tied to the web pages it was drawn from. Nothing here comes from the model's memory alone:
 a card without a source is dropped.
 """
+import json
+import random
 import re
+from pathlib import Path
+
+# The team's calibration set: what "juicy" means, how to research it, how to tell it, and example stories.
+# It teaches flavour. The examples are patterns to learn from, never facts to repeat.
+CALIBRATION = Path(__file__).parent / 'deezer_music_agent' / 'AGENTS_juicy_stories.json'
+
+
+HISTORY = Path(__file__).parent / 'deezer_music_agent' / 'AGENTS_history_context.json'
+
+
+def _load(path):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def flavour(examples=3, guide=''):
+    """Prompt text built from the team's two calibration sets ('' if neither can be read).
+
+    The "juicy stories" set gives the voice and the kinds of story worth telling. The "music history" set gives the
+    rigour: what to verify, which angles to look through, which questions to ask, what to avoid. A historian-like
+    guide (professor, journalist) leans on the history set; the others lean on the juicy set.
+    """
+    juicy, history = _load(CALIBRATION), _load(HISTORY)
+    if not juicy and not history:
+        return ''
+    historian = bool(re.search(r'professor|journalist|historian|educat', guide or '', re.I))
+    lines = ["House style (from the team's calibration sets). Examples show the flavour only: never reuse their stories."]
+    try:
+        if juicy:
+            intuition = juicy.get('agent_intuition') or {}
+            lines += ['- Voice: ' + str(intuition.get('voice', '')),
+                      '- What makes a story worth telling: ' + '; '.join(intuition.get('what_counts_as_juicy') or []) + '.',
+                      '- Shape of a story: ' + ' '.join(intuition.get('storytelling_shape') or []),
+                      '- Avoid: ' + ' '.join(juicy.get('anti_patterns') or [])]
+        if history:
+            profile, discovery = history.get('agent_profile') or {}, history.get('dynamic_discovery_instructions') or {}
+            if historian:
+                lines.append('- For this guide, lead with the historian: ' + str(profile.get('voice', '')))
+            lines += ['- Historical rigour: ' + ' '.join(profile.get('research_principles') or []),
+                      '- Angles to look through: ' + '; '.join(profile.get('historical_lenses') or []) + '.',
+                      '- Questions to research for this subject: ' + ' '.join(discovery.get('questions_to_generate') or []),
+                      '- Also avoid: ' + ' '.join(profile.get('avoid') or [])]
+        share = (1, 2) if historian else (2, 1)   # how many examples from each set
+        pool = juicy.get('examples') or []
+        for example in random.sample(pool, k=min(share[0] if examples >= 3 else 1, len(pool))):
+            lines.append(f"  * {example.get('subject', '')}: {example.get('fact', '')} (Lesson: {example.get('agent_takeaway', '')})")
+        pool = history.get('examples') or []
+        for example in random.sample(pool, k=min(share[1] if examples >= 3 else 1, len(pool))):
+            lines.append(f"  * {example.get('subject', '')}: {example.get('historical_fact', '')} (Lesson: {example.get('historical_lesson', '')})")
+    except (TypeError, AttributeError, ValueError):
+        pass
+    return '\n'.join(lines) + '\n'
 
 LENSES = ('SONG', 'SCENE', 'ERA', 'SOUND', 'LOOK', 'RIPPLE', 'WORDS')
 WEAK_SOURCES = ('youtube.', 'youtu.be', 'genius.', 'paroles', 'lyrics', 'musixmatch', 'azlyrics', 'amazon.', 'fnac.', 'apple.com',
@@ -33,14 +90,15 @@ Rules:
 - Write in {language}.
 {avoid}
 Output exactly one card per line, nothing else, in this form:
-LENS | HEADLINE (at most five words, no full stop) | TEXT (one or two short sentences, at most 34 words) | IMAGE | SAY
+LENS | HEADLINE (at most five words, no full stop) | TEXT (one or two short sentences, at most 34 words) | IMAGE | SAY | TAG
+TAG is ONE lowercase word for what this card is really about (for example: album, rivalry, sample, record, fashion, tour, love).
 IMAGE is the ONE real person, band, city or place this card is most about, as a plain name. Always fill it.
 SAY is the same card as you would SAY it out loud to a friend: the same facts, nothing added, in two to four very short
 sentences, with contractions and a natural lead-in (vary it: "Okay, so...", "Get this.", "So here's the thing.").
 In SAY only, write numbers as words. In TEXT and HEADLINE keep digits (2020, 39 days). Never translate or change names
 of artists, songs, albums or groups, in any field.
 Example line:
-SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before."""
+SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before. | unity"""
 
 
 def research(client, model, subject, language='English', count=6, avoid=(), listener='', seen=(), guide=''):
@@ -55,6 +113,7 @@ def research(client, model, subject, language='English', count=6, avoid=(), list
                        + '. Start with the lenses they have NOT seen yet, and do not write a SONG card.\n')
     if guide:     # the guide the listener chose: it changes the voice of the writing, never the facts
         avoid_line += '- Write TEXT and especially SAY in the voice of this guide: ' + guide + '\n'
+    avoid_line += flavour(guide=guide)
     prompt = PROMPT.format(subject=subject, count=count, language=language, avoid=avoid_line)
     response = client.models.generate_content(
         model=model, contents=prompt,
@@ -86,7 +145,8 @@ def research(client, model, subject, language='English', count=6, avoid=(), list
         image = parts[3] if len(parts) > 3 and 1 < len(parts[3]) <= 60 else ''
         say = re.sub(r'\s*\[\d+(?:,\s*\d+)*\]', '', parts[4]).strip() if len(parts) > 4 and len(parts[4]) > 20 else ''
         cards.append({'lens': parts[0].upper(), 'headline': parts[1].rstrip('.'), 'text': clean, 'sources': found[:3],
-                      'image': image, 'say': say})
+                      'image': image, 'say': say,
+                      'tag': (re.sub(r'[^\w\- ]', '', parts[5]).strip().lower()[:14] if len(parts) > 5 else '')})
     del raw
     known = [s for s in sources if s]
     if cards and known and not any(card['sources'] for card in cards):
@@ -128,7 +188,7 @@ def answer(client, model, subject, question, language='English', guide=''):
 Search the web and answer from what you find. If the search finds nothing reliable, say so plainly in TEXT instead of guessing.
 No invented events, dates or quotes. Nothing about private life. Write in {language}.
 {('Answer in the voice of this guide: ' + guide) if guide else ''}
-Output exactly one line, nothing else:
+{flavour(2, guide)}Output exactly one line, nothing else:
 HEADLINE (at most five words) | TEXT (one or two short sentences, at most 34 words, built on a concrete fact; keep digits such as 2020) | IMAGE (the one real person, band or place this is about) | SAY (the same answer said out loud to a friend: very short sentences, contractions; in SAY only, numbers as words)
 Never change the names of artists, songs or groups.""")
     parts = _fields(text, 2)
@@ -144,9 +204,12 @@ def next_song(client, model, subject, language='English', avoid=()):
     text, sources = _grounded(client, model, f"""Find ONE real, released song with a documented link to the song {subject}:
 a sample, an influence, a collaborator, a rival, an answer song, or the same scene. A different song, by a different lead artist if possible.
 {skip}Search the web to confirm the link. Write REASON in {language}.
-Output exactly one line, nothing else:
-TITLE | MAIN ARTIST | REASON (one short sentence stating the concrete, documented link)""")
+The reason is one short sentence stating the concrete, documented link. Output exactly one line with three parts
+separated by |, with no labels and no brackets, like this:
+Bande organisée 2 | Jul | It is the sequel, recorded by the same Marseille collective one year later.""")
     parts = _fields(text, 3)
+    if parts:  # the model sometimes writes the field names: drop "REASON (" … ")" and the like
+        parts = [re.sub(r'^(?:TITLE|MAIN ARTIST|ARTIST|REASON)\s*[:(]\s*(.*?)\)?$', r'\1', p, flags=re.I).strip() for p in parts]
     if not parts or not sources:
         return None
     return {'title': parts[0].strip('"“”'), 'artist': parts[1], 'reason': parts[2], 'sources': sources[:3]}

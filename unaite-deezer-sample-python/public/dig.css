@@ -732,3 +732,40 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .ff-source::before { content: "✓ "; color: #7aefec; font-weight: 800; }
 .ff-source[hidden] { display: none; }
 .ff-go { margin-left: auto; border: 0; border-radius: 10px; padding: 8px 12px; background: var(--purple); color: #fff; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; }
+
+/* "Daily Dig": a picture and one catchy line; the whole card opens the story */
+.funfact { width: 100%; padding: 0; border: 0; text-align: left; cursor: pointer; font-family: Inter, system-ui, sans-serif; align-items: stretch; }
+.funfact img { width: 38%; min-height: 132px; }
+.ff-body { display: grid; gap: 8px; padding: 14px; align-content: space-between; }
+.ff-title { font-size: 21px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.ff-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: #bdb3c9; }
+.ff-foot i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--purple); color: #fff; font-size: 15px; flex: none; }
+
+/* Flow moods under the guide posters */
+.flow-label { margin: 2px 0 -4px; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #c79bff; }
+.flows { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px 4px; scrollbar-width: none; flex: none; touch-action: pan-x; }
+.flows::-webkit-scrollbar { display: none; }
+.flow { flex: none; padding: 9px 14px; border-radius: 10px; border: 1px solid #ffffff3d; background: #ffffff14; color: #fff; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.flow.on { background: var(--purple); border-color: var(--purple); }
+#guide-open span { font-weight: 500; opacity: .85; }
+
+/* dig screen: no logo (more room for the story); progress marks carry a faint one-word label */
+.app:has(#v-story:not([hidden])) .top .brand { display: none; }
+.app:has(#v-story:not([hidden])) .top { justify-content: flex-end; padding-top: 62px; }
+.story .dots i { position: relative; overflow: visible; }
+.story .dots i u { position: absolute; top: 7px; left: 0; right: 0; text-decoration: none; text-align: left; font: 700 8.5px Inter, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #fff; opacity: .28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.story .dots i.on u { opacity: .4; } .story .dots i.here u { opacity: .72; }
+
+/* room at the bottom of every Dig screen, clear of the home indicator */
+@media (max-width: 760px) {
+  .view.recap, .view.story, .view.start, .view.guide { padding-bottom: max(46px, calc(env(safe-area-inset-bottom) + 22px)); }
+  .sh-foot { padding-bottom: max(40px, calc(env(safe-area-inset-bottom) + 20px)); }
+  .recap .row { margin-bottom: 4px; }
+}
+.sh-lines { position: relative; }
+
+/* pictures: gentler zoom, so faces are not blown up and small flaws do not show */
+.photo { object-position: center 22%; }
+.app[data-crop="1"] .photo { object-position: 35% 18%; transform: scale(1.05); }
+.app[data-crop="2"] .photo { object-position: 65% 14%; transform: scale(1.08); }
+.app[data-crop="3"] .photo { object-position: 50% 28%; transform: scale(1.1); }
