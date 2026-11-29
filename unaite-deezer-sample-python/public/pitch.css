@@ -306,3 +306,11 @@ body.present .head, body.present .bar, body.present .caption, body.present .foot
 body.present .beat-nav { opacity: .35; transition: opacity .2s; } body.present .beat-nav:hover { opacity: 1; }
 .present-exit { position: fixed; z-index: 40; top: 10px; left: 12px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none; color: #fff; font-size: 20px; opacity: .18; cursor: pointer; }
 .present-exit:hover { opacity: .9; background: #ffffff1f; } .present-exit[hidden] { display: none; }
+
+/* a "text only" slide (the opening announcement): the phone steps aside and the text takes the stage */
+.device { transition: opacity .5s ease, transform .6s cubic-bezier(.2, .8, .2, 1); }
+body.solo:not(.director) .device { opacity: 0; transform: translateX(8%); pointer-events: none; position: absolute; right: 0; }
+body.solo:not(.director) .stage { grid-template-columns: minmax(0, 1fr); }
+body.solo:not(.director) .beat { align-items: center; text-align: center; }
+body.solo:not(.director) .beat h1 { font-size: clamp(48px, 7.4vw, 140px); max-width: 14em; }
+body.solo:not(.director) .beat-nav { justify-content: center; }

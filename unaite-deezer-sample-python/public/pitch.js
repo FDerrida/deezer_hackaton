@@ -71,6 +71,7 @@ function render() {
   $('bar').replaceChildren(...BEATS.map((b, i) => { const s = document.createElement('i'); s.className = (b.demo ? 'demo ' : '') + (i <= index ? 'on' : ''); return s; }));
   for (const [i, li] of [...$('list').children].entries()) li.firstChild.classList.toggle('on', i === index);
   $('list').children[index]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (typeof deck !== 'undefined' && deck) soloNow();
   $('beat-count').textContent = `${index + 1} / ${BEATS.length}`; $('beat-prev').disabled = index === 0; $('beat-next').disabled = index === BEATS.length - 1;
   $('prev').disabled = index === 0; $('next').disabled = index === BEATS.length - 1;
   $('dir-fill').style.transform = `scaleX(${(index + 1) / BEATS.length})`; // the thin progress line in director mode
@@ -580,7 +581,7 @@ function setEditing(on) {
   editing = on; document.body.classList.toggle('editing', on);
   for (const id of ['title', 'when']) { $(id).contentEditable = on ? 'plaintext-only' : 'false'; if (on && $(id).contentEditable !== 'plaintext-only') $(id).contentEditable = 'true'; }
   $('edit-text').textContent = on ? L('Done editing', 'Terminer') : L('Edit text', 'Modifier le texte'); $('edit-text').classList.toggle('on', on);
-  for (const id of ['edit-reset', 'slide-add', 'slide-del', 'slides-reset']) $(id).hidden = !on;
+  for (const id of ['edit-reset', 'slide-add', 'slide-del', 'slide-solo', 'slides-reset']) $(id).hidden = !on;
   if (on) $('title').focus(); else render();
 }
 // ---- the presenter's own deck: slides can be reworded, added and deleted. Saved in this browser, per language. ----
@@ -588,8 +589,9 @@ const ORIG = { beats: BEATS.map(b => ({ ...b })), fr: BEATS_FR.map(b => [...b]),
 const deckKey = () => 'pitch-deck-' + LANG;
 let deck = null; try { deck = JSON.parse(localStorage.getItem(deckKey()) || 'null'); } catch { deck = null; }
 if (!Array.isArray(deck) || !deck.length) deck = ORIG.beats.map((b, i) => { // start from the built-in slides, with any earlier edits
-  const own = edits[LANG + ':' + i] || {}; return { src: i, name: own.name || (LANG === 'fr' ? ORIG.fr[i][0] : b.name), title: own.title || (LANG === 'fr' ? ORIG.fr[i][1] : b.title) }; });
+  const own = edits[LANG + ':' + i] || {}; return { solo: i === 0, src: i, name: own.name || (LANG === 'fr' ? ORIG.fr[i][0] : b.name), title: own.title || (LANG === 'fr' ? ORIG.fr[i][1] : b.title) }; });
 edits = {};
+if (!deck.some(d => 'solo' in d)) deck[0].solo = true; // a deck saved before text-only slides existed: the first slide is the announcement
 function saveDeck() { try { localStorage.setItem(deckKey(), JSON.stringify(deck)); } catch { /* not saved */ } }
 function applyDeck() { // the page reads BEATS, BEATS_FR and DIRECT by position: rebuild them in the deck's order
   const blank = { at: '', say: '', act: '', note: '', demo: false };
@@ -599,6 +601,7 @@ function applyDeck() { // the page reads BEATS, BEATS_FR and DIRECT by position:
   $('list').replaceChildren(...BEATS.map((beat, i) => { const li = document.createElement('li'), b = document.createElement('button'); b.textContent = beat.name; b.onclick = () => go(i); li.append(b); return li; }));
   index = Math.max(0, Math.min(deck.length - 1, index)); render();
 }
+function soloNow() { const on = !directing && !!deck[index]?.solo; document.body.classList.toggle('solo', on); $('slide-solo').textContent = L('Text only: ', 'Texte seul : ') + (deck[index]?.solo ? L('on', 'oui') : L('off', 'non')); }
 function keepEdit() { const d = deck[index]; if (!d) return; d.title = $('title').textContent.trim(); d.name = $('when').textContent.trim(); BEATS[index].title = d.title; BEATS[index].name = d.name; BEATS_FR[index][0] = d.name; BEATS_FR[index][1] = d.title; saveDeck(); }
 $('title').addEventListener('input', keepEdit); $('when').addEventListener('input', keepEdit);
 for (const id of ['title', 'when']) $(id).addEventListener('keydown', event => { if (!editing) return; event.stopPropagation(); if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); } });
@@ -607,6 +610,7 @@ $('edit-reset').textContent = L('Reset this slide', 'Réinitialiser cette slide'
 $('edit-reset').onclick = () => { const d = deck[index], i = d.src; if (i == null || !ORIG.beats[i]) return; d.name = LANG === 'fr' ? ORIG.fr[i][0] : ORIG.beats[i].name; d.title = LANG === 'fr' ? ORIG.fr[i][1] : ORIG.beats[i].title; saveDeck(); applyDeck(); };
 $('slide-add').textContent = L('+ Add slide', '+ Ajouter une slide'); $('slide-del').textContent = L('Delete slide', 'Supprimer la slide'); $('slides-reset').textContent = L('Reset all slides', 'Tout réinitialiser');
 $('slide-add').onclick = () => { deck.splice(index + 1, 0, { src: null, name: L('New', 'Nouveau'), title: L('Your text here', 'Ton texte ici') }); saveDeck(); index += 1; applyDeck(); if (editing) { $('title').focus(); document.getSelection()?.selectAllChildren($('title')); } };
+$('slide-solo').onclick = () => { deck[index].solo = !deck[index].solo; saveDeck(); soloNow(); };
 $('slide-del').onclick = () => { if (deck.length < 2) return; deck.splice(index, 1); saveDeck(); applyDeck(); };
 $('slides-reset').onclick = () => { try { localStorage.removeItem(deckKey()); localStorage.removeItem('pitch-edits'); } catch { /* nothing saved */ } location.reload(); };
 $('phone-home').textContent = L('Phone: home', 'Téléphone : accueil');

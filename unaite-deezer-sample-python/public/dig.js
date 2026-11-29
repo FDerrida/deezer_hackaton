@@ -329,12 +329,19 @@ function audioReady() {
   }
   if (actx.state === 'suspended') actx.resume();
 }
+let yieldTimer = 0;
+function yieldVoice() { // the listener seems to be speaking: step back straight away
+  if (!analyser?._gain || yieldTimer) return;
+  analyser._gain.gain.setTargetAtTime(voiceGain * .12, actx.currentTime, .05); $('hear').textContent = '…';
+  yieldTimer = setTimeout(restoreVoice, 1800); // no words followed: carry on
+}
+function restoreVoice() { clearTimeout(yieldTimer); yieldTimer = 0; if (analyser?._gain) analyser._gain.gain.setTargetAtTime(voiceGain, actx.currentTime, .12); }
 function voiceTest(words) { if (engine) engine.onPartial(words); return !!engine; } // for checking the voice path without a microphone: words arrive, then stop
 function voiceState() { // for checking the sound: is the audio engine running, and is anything audible right now?
   let level = 0; if (analyser) { const data = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(data); level = Math.max(...data); }
   return { audio: actx ? actx.state : 'none', speaking: !!finishVoice, level, mic: micOn, engineMode: engine ? engine.mode : 'none', talk };
 }
-function stopVoice() {
+function stopVoice() { restoreVoice();
   voiceRun += 1; finishVoice = null; if (engine) engine.stopSpeaking();
   try { voiceSource?.stop(); } catch { /* already stopped */ }
   voiceSource = null; duck(false);
@@ -377,6 +384,17 @@ async function micStart() {
     onUtterance: text => { if (holding) return; clearTimeout(saidTimer); heard(orderIn(text) || text); },
     onError: () => { note('The microphone connection dropped. You can still type.'); micStop(); } });
   fresh.ctx = actx; fresh.output = analyser; // share our audio graph, so the equalizer follows the voice
+  // Recognised words arrive about a second after you start talking. The voice-activity signal arrives much sooner:
+  // when it says "someone is speaking" while the guide talks, the guide's voice drops at once. If words then confirm
+  // it, the guide stops; if not (a cough, a noise), the voice comes back.
+  const sttIn = fresh.handleStt.bind(fresh); let speechSteps = 0;
+  fresh.handleStt = message => {
+    if ((message.type === 'step' || message.type === 'vad') && Array.isArray(message.vad) && message.vad.length && fresh.mode === 'bargein' && finishVoice) {
+      speechSteps = message.vad[0].inactivity_prob < 0.25 ? speechSteps + 1 : 0;
+      if (speechSteps >= 3) yieldVoice();
+    } else if (message.type === 'text') speechSteps = 0;
+    sttIn(message);
+  };
   $('hear').textContent = 'Starting the microphone…';
   try { await fresh.start(LANG); engine = fresh; micOn = true; $('hear').textContent = 'Listening… just talk.'; return true; }
   catch (error) { $('hear').textContent = micWhy(error); return false; }
@@ -403,7 +421,7 @@ async function speak(text, voiceId) {
   if (engine && micOn && !voiceId) { // streamed voice; the listener can interrupt just by talking
     finishVoice = () => {}; duck(true);
     engine.voiceId = voiceFor(guideKey); const ready = engine.openSpeech();
-    engine.bargeIn(text, () => { if (engine) engine.stopSpeaking(); $('hear').textContent = 'Go on…'; });
+    engine.bargeIn(text, () => { if (engine) engine.stopSpeaking(); restoreVoice(); finishVoice = null; duck(false); $('hear').textContent = 'Go on…'; });
     $('hear').textContent = 'Your guide is speaking. Just talk to interrupt.';
     try { engine.voiceId = voiceFor(guideKey); await engine.speak(withPauses(text), ready); } catch { /* the text is on screen */ }
     if (run !== voiceRun) return;
@@ -778,6 +796,15 @@ async function startTopic(words) {
   $('title').textContent = LANG === 'fr' ? 'Je cherche par où commencer' : 'Finding where to start'; $('title').classList.add('news');
   $('text').textContent = topic; $('dots').replaceChildren(); $('source').hidden = true; $('credit').textContent = '';
   setBusy(true, 'Digging…');
+  if (topic.split(' ').length <= 4) try { // "Beethoven", "Daft Punk": if it is an artist on Deezer, play their most popular piece
+    const d = await gql(`query DigWho($q: String!) { search(query: $q) { results { artists(first: 1) { edges { node { name picture { urls(pictureRequest: { width: 1000, height: 1000 }) } topTracks(first: 1) { edges { node { ${TRACK_FIELDS} } } } } } } } } }`, { q: topic });
+    const who = d.search?.results?.artists?.edges?.[0]?.node, t = who?.topTracks?.edges?.[0]?.node;
+    if (who && t && same(who.name, topic)) {
+      if (mine !== epoch) return;
+      const song = { id: String(t.id), title: t.title, artist: who.name, cover: first(t.album?.cover?.urls) || '', photo: first(who.picture?.urls) || '' };
+      setBusy(false); pendingTopic = who.name; return startDig(`${song.title} by ${song.artist}`, false, song);
+    }
+  } catch { /* not an artist: search for a song that represents the topic */ }
   try {
     const next = await post('/api/dig/next', { subject: `the topic "${topic.slice(0, 110)}" (choose the best-known song that represents it)`, language: LANG, avoid: [] });
     const song = { id: '', title: next.title, artist: next.artist, cover: '', preview: '', reason: '' };
