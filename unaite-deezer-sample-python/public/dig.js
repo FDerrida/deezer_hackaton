@@ -648,14 +648,26 @@ function setTalk(on, quiet) {
 // A dig that starts from words (typed, spoken, or a scene card) and not from a playing song: a web search first finds
 // the best-known song for it, then the dig runs on that song, sourced like any other.
 let pendingTopic = '';
+// Boils a spoken request down to its subject: "hey I would like to know more about French techno from Paris if you
+// have good stories…" becomes "French techno from Paris". Used on screen and for the search.
+function condense(words) {
+  let t = ' ' + String(words || '').replace(/\s+/g, ' ').trim() + ' ';
+  const lead = /^\s*(hey|hi|hello|okay|ok|so|well|please|salut|bonjour|alors|euh|um|uh)[,!.]?\s+/i;
+  const ask = /^\s*(i would (really )?(like|love) to|i'd (really )?(like|love) to|i want to|i wanna|can you|could you|would you|please|j'aimerais|je voudrais|je veux|j'ai envie de|peux-tu|tu peux|est-ce que tu peux)\s+/i;
+  const verb = /^\s*(know|learn|hear|find out|discover|explore|dig( into)?|tell me|show me|give me|talk( to me)?|savoir|apprendre|d[ée]couvrir|conna[iî]tre|me parler|parle-moi|creuser|en savoir)\s+(more |some |a bit |plus |un peu )*(about |on |of |into |sur |de |d'|du |des )?/i;
+  for (let i = 0; i < 6; i++) { const before = t; t = t.replace(lead, ' ').replace(ask, ' ').replace(verb, ' ').replace(/^\s*(more about|about|sur|à propos de)\s+/i, ' '); if (t === before) break; }
+  t = t.split(/\s+(?:if you|and i would|and i'd|i would be|i'd be|because|please|thanks|thank you|si tu|et j'aimerais|parce que|merci|s'il te pla[iî]t)\b|[.?!;]/i)[0].trim().replace(/[,\s]+$/, '');
+  const list = t.split(' ').filter(Boolean); if (list.length > 9) t = list.slice(0, 9).join(' ') + '…';
+  return t.length > 2 ? t.charAt(0).toUpperCase() + t.slice(1) : String(words || '').trim().slice(0, 60);
+}
 async function startTopic(words) {
   if (busy) return;
-  const topic = String(words || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const said = String(words || '').replace(/\s+/g, ' ').trim().slice(0, 600), topic = condense(said).replace(/…$/, '').slice(0, 110);
   audioReady(); stopVoice(); epoch += 1; const mine = epoch; shared = false;
   Object.assign(dig, { start: topic, cards: [], at: 0, seed: null, research: true, extra: [], frozen: false });
   $('v-story').classList.remove('failed', 'shared'); setTalk(false); show('story');
   $('title').textContent = LANG === 'fr' ? 'Je cherche par où commencer' : 'Finding where to start'; $('title').classList.add('news');
-  $('text').textContent = '“' + topic + '”'; $('dots').replaceChildren(); $('source').hidden = true; $('credit').textContent = '';
+  $('text').textContent = topic; $('dots').replaceChildren(); $('source').hidden = true; $('credit').textContent = '';
   setBusy(true, 'Digging…');
   try {
     const next = await post('/api/dig/next', { subject: `the topic "${topic.slice(0, 110)}" (choose the best-known song that represents it)`, language: LANG, avoid: [] });
