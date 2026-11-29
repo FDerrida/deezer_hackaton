@@ -25,6 +25,10 @@ function notesFor(start) { // adds the listener's favourite artists when the ser
   const personal = names ? `\nPERSONAL: the listener's favourite artists include ${names}. When a real, documented link exists (collaboration, same scene, sample, influence), say it: "You have X in your favourites…". Never force a fake link.` : '';
   return (base + personal).length <= 1480 ? base + personal : base;
 }
+const WHY = { // what actually went wrong, in plain words
+  llm_failed: 'The AI service has reached its usage limit and is not answering. Try again later.',
+  voice_not_configured: 'The guide is not set up: the Gradium and Gemini keys are missing.',
+  voice_busy: 'The guide is still answering. Try again in a moment.' };
 function note(text) { $('msg').textContent = text || ''; if (text) setTimeout(() => { if ($('msg').textContent === text) $('msg').textContent = ''; }, 6000); }
 
 // ---- server calls ----
@@ -68,7 +72,9 @@ function show(next) {
   $('end').hidden = !inStory; $('sound').hidden = !inStory; $('now').hidden = !dig.cards.length || next === 'start' || next === 'guide';
   if (next === 'home') { stopVoice(); renderWelcome(); }
   $('trail').textContent = inStory && dig.cards.length ? `Your dig · stop ${dig.at + 1}` : '';
-  if (next === 'start' || next === 'guide') setPhoto('');
+  if (next === 'guide') setPhoto('');
+  $('app').classList.toggle('soft', next === 'start' || next === 'guide'); // photo becomes a soft glow behind glass
+  if (next === 'start') { focusDoor.last = ''; setTimeout(focusDoor, 50); }
   $('v-' + next).querySelector('h1[tabindex]')?.focus({ preventScroll: true });
   note('');
 }
@@ -412,6 +418,7 @@ async function startDig(start, resume, seed) {
   epoch += 1; const mine = epoch; shared = false; waiting = false; seen = 0; aheadPending = false;
   Object.assign(dig, { start, cards: [], at: 0, seed: seed || null });
   $('v-story').classList.remove('shared'); setTalk(false);
+  $('v-story').classList.remove('failed');
   show('story'); $('title').textContent = seed ? seed.title : start; $('text').textContent = 'Your guide is finding where to begin…'; $('reason').textContent = ''; $('dots').replaceChildren();
   setBusy(true, 'Digging…');
   if (seed) { seed.photo ||= await artistPhoto(seed.artist) || seed.cover; if (mine === epoch) setPhoto(seed.photo); }
@@ -427,8 +434,11 @@ async function startDig(start, resume, seed) {
   } catch (error) {
     if (mine !== epoch) return;
     setBusy(false);
-    note(error.message === 'voice_not_configured' ? 'The guide is not set up: add the Gradium and Gemini keys.' : 'The guide could not start. Try again.');
-    show(seed ? 'home' : 'start');
+    // Stay on this screen and say why, with a way to try again. Jumping back to the player looked like nothing happened.
+    $('v-story').classList.add('failed');
+    $('kicker').textContent = 'Your guide is not answering';
+    $('text').textContent = WHY[error.message] || 'The guide could not start.';
+    $('retry').onclick = () => { $('v-story').classList.remove('failed'); startDig(start, resume, seed); };
   }
 }
 function step(by) {
@@ -575,7 +585,19 @@ async function loadDoors() {
     door.onclick = () => startDig(a.name); doors.append(door);
   }
   if (!artists.length) doors.append(el('p', 'hint', 'I do not know your music yet. Name an artist below.'));
+  focusDoor();
 }
+// The poster nearest the middle of the carousel is "in focus": full size, and its photo glows behind the page.
+function focusDoor() {
+  const doors = $('doors'), cards = [...doors.querySelectorAll('.door')]; if (!cards.length) return;
+  const mid = doors.getBoundingClientRect().left + doors.clientWidth / 2;
+  let best = cards[0], gap = Infinity;
+  for (const card of cards) { const box = card.getBoundingClientRect(), d = Math.abs(box.left + box.width / 2 - mid); if (d < gap) { gap = d; best = card; } }
+  for (const card of cards) card.classList.toggle('on', card === best);
+  const src = best.querySelector('img')?.src; if (src && view === 'start' && src !== focusDoor.last) { focusDoor.last = src; setPhoto(src); }
+}
+$('doors').addEventListener('scroll', () => { clearTimeout(focusDoor.timer); focusDoor.timer = setTimeout(focusDoor, 60); }, { passive: true });
+
 // ---- home: the listener's artists and songs, a player bar, and the Dig button on the playing song ----
 async function loadHome() {
   let artists = [];
@@ -642,9 +664,9 @@ async function loadPersonas() {
   try {
     const reply = await originalFetch('/api/persona', { credentials: 'same-origin' }); const data = await reply.json();
     const list = $('personas'); list.replaceChildren();
-    for (const [key, p] of Object.entries(data.personas || {})) {
-      const card = el('button', 'persona'); card.setAttribute('aria-pressed', String(key === data.selected));
-      card.append(el('small', '', p.voices?.en ? 'Voice: ' + p.voices.en : 'Guide'), el('b', '', p.name || key), el('span', '', p.ideal_for || p.role || ''));
+    for (const [index, [key, p]] of Object.entries(data.personas || {}).entries()) {
+      const card = el('button', 'persona tone' + (index % 4)); card.setAttribute('aria-pressed', String(key === data.selected));
+      card.append(el('small', '', p.voices?.en ? 'Voice: ' + p.voices.en : 'Guide'), el('b', '', p.name || key), el('span', '', p.ideal_for || p.role || ''), el('i', '', key === data.selected ? '✓ Your guide' : 'Choose'));
       card.onclick = async () => { try { await post('/api/persona', { persona: key }); await loadPersonas(); show('start'); } catch { note('Could not change the guide.'); } };
       list.append(card);
       if (key === data.selected) { dig.guide = p.name || key; $('guide-name').textContent = dig.guide; }
@@ -654,9 +676,11 @@ async function loadPersonas() {
 $('guide-open').onclick = () => show('guide');
 $('custom').addEventListener('submit', async event => {
   event.preventDefault(); const description = $('custom-input').value.trim(); if (description.length < 3) return;
-  note('Creating your guide…');
+  const button = $('custom').querySelector('button'), hint = $('custom-hint');
+  button.disabled = true; button.textContent = 'Creating…'; hint.textContent = ''; // progress shows on the button, not in a banner
   try { await post('/api/persona/custom', { description }); $('custom-input').value = ''; await loadPersonas(); show('start'); }
-  catch { note('Could not create that guide. Try a different description.'); }
+  catch (error) { hint.textContent = WHY[error.message] || 'That guide could not be created. Try describing it in other words.'; }
+  button.disabled = false; button.textContent = 'Create';
 });
 
 // ---- boot ----

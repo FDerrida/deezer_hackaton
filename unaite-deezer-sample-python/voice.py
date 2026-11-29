@@ -140,6 +140,10 @@ def generate(client, model, contents, config, fallbacks=(FALLBACK_MODEL,), rate_
                     log.warning('Gemini rate limit hit on %s, waiting %.0fs', name, delay + 1)
                     sleep(delay + 1)
                     continue
+                if exc.code == 429 and not last:
+                    # Usage limits are counted per model: when one is used up, the next model may still answer.
+                    log.warning('Gemini usage limit reached on %s, falling back to %s', name, models[index + 1])
+                    break
                 # Bad key, bad request, unknown model, or a rate limit we won't wait for.
                 log.warning('Gemini request rejected (%s): %s', exc.code, str(exc.message)[:200])
                 raise VoiceError() from None

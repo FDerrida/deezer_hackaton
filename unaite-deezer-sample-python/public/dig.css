@@ -417,3 +417,54 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   .door i { display: inline-block; margin-top: 8px; padding: 9px 16px; border-radius: 99px; background: var(--purple); color: #fff; font-size: 14px; font-weight: 700; justify-self: start; }
   .start .headline { font-size: clamp(30px, 9.4vw, 42px); }
 }
+
+/* ===== Poster look for the start and guide pages: big condensed type, glass, Deezer colours ===== */
+.app.soft .photo { filter: blur(38px) saturate(1.5) brightness(.7); transform: scale(1.25); }
+.app.soft .shade { background: linear-gradient(180deg, #0f0d13cc 0%, #0f0d1380 40%, #0f0d13e6 100%); }
+.start .headline, .guide .headline { font-family: "Barlow Condensed", Inter, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: 0; line-height: .9; font-size: clamp(52px, 15vw, 96px); }
+.start .headline em, .guide .headline em { font-style: normal; color: #c79bff; }
+/* glass surfaces */
+.welcome, .start .bar input, .guide .bar input { background: #ffffff1f; border: 1px solid #ffffff2e; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+.welcome { border-radius: 16px; }
+/* artist posters */
+.door { transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .45s ease, filter .45s ease; box-shadow: 0 24px 60px #0009; }
+.door b { font-family: "Barlow Condensed", Inter, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: 0; line-height: .86; font-size: clamp(44px, 6vw, 84px); text-wrap: balance; }
+.door small { display: inline-block; justify-self: start; background: var(--yellow); color: var(--ink); font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 4px 9px; border-radius: 4px; transform: rotate(-3deg); margin-bottom: 8px; }
+.door i { display: inline-block; justify-self: start; margin-top: 10px; padding: 10px 18px; border-radius: 99px; background: #ffffff2b; border: 1px solid #ffffff4d; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; font-size: 14px; font-weight: 700; }
+.door.on i { background: var(--purple); border-color: var(--purple); }
+/* guide posters */
+.personas { display: flex; gap: 14px; overflow-x: auto; max-height: none; flex: 1 1 auto; min-height: 0; margin: 0 -18px; padding: 6px 18px 10px; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
+.personas::-webkit-scrollbar { display: none; }
+.persona { --tone: var(--purple); position: relative; flex: 0 0 min(74%, 320px); min-height: 280px; scroll-snap-align: center; border-radius: 24px; padding: 20px; overflow: hidden; align-content: end; gap: 8px;
+  border: 1px solid #ffffff2e; background: #ffffff14; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 24px 60px #0009; }
+.persona::before { content: ""; position: absolute; inset: 0 0 46% 0; background: radial-gradient(ellipse 50% 50% at 50% 50%, #0f0d13 98%, transparent) -22px 0 / 44px 100% var(--tone); }
+.persona.tone1 { --tone: #7aefec; } .persona.tone2 { --tone: #f2633a; } .persona.tone3 { --tone: #fbff8f; }
+.persona.tone1::before { background: radial-gradient(ellipse 60% 50% at 50% 50%, #0f0d13 98%, transparent) 0 -14px / 100% 28px var(--tone); }
+.persona.tone3::before { background: radial-gradient(circle at 50% 50%, #0f0d13 0 30%, transparent 31%) 0 0 / 46px 46px var(--tone); }
+.persona > * { position: relative; }
+.persona small { justify-self: start; background: var(--tone); color: #0f0d13; padding: 4px 9px; border-radius: 4px; transform: rotate(-3deg); font-size: 10.5px; letter-spacing: .1em; }
+.persona b { font-family: "Barlow Condensed", Inter, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: 0; line-height: .88; font-size: clamp(40px, 11vw, 60px); }
+.persona span { color: #e8e2f0; font-size: 14px; }
+.persona i { justify-self: start; font-style: normal; margin-top: 6px; padding: 9px 16px; border-radius: 99px; background: #ffffff2b; border: 1px solid #ffffff4d; font-size: 13px; font-weight: 700; }
+.persona[aria-pressed="true"] { border-color: var(--tone); background: #ffffff24; }
+.persona[aria-pressed="true"] i { background: var(--tone); border-color: var(--tone); color: #0f0d13; }
+@media (max-width: 760px) {
+  .start .headline, .guide .headline { font-size: clamp(50px, 15.5vw, 68px); }
+  .doors { gap: 0; padding: 14px 18px 18px; align-items: stretch; }
+  .door { flex: 0 0 74%; margin-right: -6%; transform: scale(.86) rotate(2.5deg); opacity: .55; filter: saturate(.7); border-radius: 26px; }
+  .door:nth-child(odd) { transform: scale(.86) rotate(-2.5deg); }
+  .door.on { transform: scale(1) rotate(-1deg); opacity: 1; filter: none; z-index: 2; }
+  .door b { font-size: clamp(48px, 15vw, 66px); }
+  .view.guide, .view.start { gap: 12px; }
+}
+
+/* messages: a small quiet note at the top, never a red block over the controls */
+.msg { top: 58px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: min(88vw, 420px); padding: 10px 16px; border-radius: 14px; background: #1d1a26f2; border: 1px solid #ffffff2e; color: #fff; font-size: 14px; font-weight: 600; text-align: center; box-shadow: 0 12px 40px #0008; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); z-index: 20; }
+.msg:empty { display: none; }
+.field-hint { margin: -4px 4px 0; font-size: 13px; font-weight: 600; color: #ffb4a8; min-height: 0; }
+.field-hint:empty { display: none; }
+.bar button:disabled { opacity: .6; }
+
+/* the guide did not answer: only "Try again" is offered */
+.story:not(.failed) #retry { display: none; }
+.story.failed :is(#talk, #other, #share-now, .ask, #swipe, #further, .hear, .dots) { display: none; }
