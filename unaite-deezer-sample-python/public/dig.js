@@ -787,7 +787,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'ArrowUp') { event.preventDefault(); step(-1); }
   if (event.key === 'ArrowRight' && view === 'story') $('other').click();
 });
-let touch = null, wheelLock = 0, wheelLast = 0;
+let touch = null, wheelLock = 0, wheelLast = 0, wheelSize = 0;
 let swipedFromPeek = false;
 const swiping = () => view === 'story' || view === 'shared';
 // A swipe may start anywhere on the card, including on a button: the bottom of the screen, where the thumb rests,
@@ -812,11 +812,15 @@ document.addEventListener('dragstart', event => { if (swiping()) event.preventDe
 document.addEventListener('wheel', event => {
   if (!swiping()) return;
   event.preventDefault();
-  // A trackpad swipe keeps sending movement for a second or more as it glides to a stop. Only the start of a gesture
-  // counts: movement that arrives within 160 ms of the last one belongs to the same swipe.
-  const now = performance.now(), fresh = now - wheelLast > 160; wheelLast = now;
-  if (!fresh || Math.abs(event.deltaY) < 6 || now < wheelLock) return;
-  wheelLock = now + 450; step(event.deltaY > 0 ? 1 : -1);
+  // Two-finger scrolling on a trackpad (or a mouse wheel) is a swipe too. A trackpad keeps sending smaller and smaller
+  // movements for a second or more as the scroll glides to a stop, so a new swipe is recognised either by a pause,
+  // or by the movement suddenly getting stronger again while it was fading.
+  if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return; // sideways scrolling is not a card swipe
+  const now = performance.now(), size = Math.abs(event.deltaY);
+  const paused = now - wheelLast > 140, stronger = size > wheelSize * 1.8 + 6;
+  wheelLast = now; wheelSize = size;
+  if (size < 4 || now < wheelLock || !(paused || stronger)) return;
+  wheelLock = now + 380; step(event.deltaY > 0 ? 1 : -1);
 }, { passive: false });
 
 // ---- the end of a dig: one card to keep, and the same reel for a friend ----

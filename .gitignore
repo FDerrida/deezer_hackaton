@@ -1,0 +1,5 @@
+.env
+.npmrc
+node_modules/
+.venv/
+.DS_Store
