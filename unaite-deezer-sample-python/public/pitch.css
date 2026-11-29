@@ -314,3 +314,10 @@ body.solo:not(.director) .stage { grid-template-columns: minmax(0, 1fr); }
 body.solo:not(.director) .beat { align-items: center; text-align: center; }
 body.solo:not(.director) .beat h1 { font-size: clamp(48px, 7.4vw, 140px); max-width: 14em; }
 body.solo:not(.director) .beat-nav { justify-content: center; }
+
+.swatches { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid #ffffff2e; border-radius: 999px; }
+.swatches[hidden] { display: none; }
+.swatches span { font-size: 11px; font-weight: 700; color: var(--dim); margin: 0 2px 0 6px; }
+.swatches span:first-child { margin-left: 0; }
+.swatches button { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #ffffff55; cursor: pointer; padding: 0; }
+.swatches button:hover { transform: scale(1.2); border-color: #fff; }

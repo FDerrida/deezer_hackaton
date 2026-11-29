@@ -71,7 +71,7 @@ function render() {
   $('bar').replaceChildren(...BEATS.map((b, i) => { const s = document.createElement('i'); s.className = (b.demo ? 'demo ' : '') + (i <= index ? 'on' : ''); return s; }));
   for (const [i, li] of [...$('list').children].entries()) li.firstChild.classList.toggle('on', i === index);
   $('list').children[index]?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  if (typeof deck !== 'undefined' && deck) soloNow();
+  if (typeof deck !== 'undefined' && deck) { soloNow(); paintTitle(); }
   $('beat-count').textContent = `${index + 1} / ${BEATS.length}`; $('beat-prev').disabled = index === 0; $('beat-next').disabled = index === BEATS.length - 1;
   $('prev').disabled = index === 0; $('next').disabled = index === BEATS.length - 1;
   $('dir-fill').style.transform = `scaleX(${(index + 1) / BEATS.length})`; // the thin progress line in director mode
@@ -632,7 +632,7 @@ function setEditing(on) {
   for (const id of ['title', 'when']) { $(id).contentEditable = on ? 'plaintext-only' : 'false'; if (on && $(id).contentEditable !== 'plaintext-only') $(id).contentEditable = 'true'; }
   $('edit-text').textContent = on ? L('Done editing', 'Terminer') : L('Edit text', 'Modifier le texte'); $('edit-text').classList.toggle('on', on);
   for (const id of ['edit-reset', 'slide-add', 'slide-del', 'slide-solo', 'slides-reset']) $(id).hidden = !on;
-  if (on) $('title').focus(); else render();
+  $('swatches').hidden = !on; render(); if (on) $('title').focus();
 }
 // ---- the presenter's own deck: slides can be reworded, added and deleted. Saved in this browser, per language. ----
 const ORIG = { beats: BEATS.map(b => ({ ...b })), fr: BEATS_FR.map(b => [...b]), direct: DIRECT.map(d => d) };
@@ -651,6 +651,21 @@ function applyDeck() { // the page reads BEATS, BEATS_FR and DIRECT by position:
   $('list').replaceChildren(...BEATS.map((beat, i) => { const li = document.createElement('li'), b = document.createElement('button'); b.textContent = beat.name; b.onclick = () => go(i); li.append(b); return li; }));
   index = Math.max(0, Math.min(deck.length - 1, index)); render();
 }
+// Colours: each slide has a text colour, and words written between *stars* take an accent colour.
+const INKS = [['White', '#ffffff'], ['Deezer purple', '#a238ff'], ['Lilac', '#c79bff'], ['Pink', '#ff5fa2'], ['Yellow', '#ffed7a'], ['Turquoise', '#7aefec']];
+function paintTitle() {
+  const d = deck[index] || {}, title = $('title'), text = title.textContent;
+  title.style.color = d.color || '';
+  if (editing || !text.includes('*')) return;               // while editing, the stars stay visible
+  title.replaceChildren(...text.split(/\*([^*]+)\*/).map((part, i) => { if (i % 2 === 0) return document.createTextNode(part); const s = document.createElement('span'); s.textContent = part; s.style.color = d.accent || '#a238ff'; return s; }));
+}
+function buildSwatches() {
+  const box = $('swatches'); box.replaceChildren();
+  for (const [kind, label] of [['color', L('Text', 'Texte')], ['accent', L('*Accent*', '*Accent*')]]) {
+    const tag = document.createElement('span'); tag.textContent = label; box.append(tag);
+    for (const [name, hex] of INKS) { const b = document.createElement('button'); b.type = 'button'; b.title = name; b.style.background = hex; b.onclick = () => { deck[index][kind] = hex; saveDeck(); paintTitle(); }; box.append(b); }
+  }
+}
 function soloNow() { const on = !directing && !!deck[index]?.solo; document.body.classList.toggle('solo', on); $('slide-solo').textContent = L('Text only: ', 'Texte seul : ') + (deck[index]?.solo ? L('on', 'oui') : L('off', 'non')); }
 function keepEdit() { const d = deck[index]; if (!d) return; d.title = $('title').textContent.trim(); d.name = $('when').textContent.trim(); BEATS[index].title = d.title; BEATS[index].name = d.name; BEATS_FR[index][0] = d.name; BEATS_FR[index][1] = d.title; saveDeck(); }
 $('title').addEventListener('input', keepEdit); $('when').addEventListener('input', keepEdit);
@@ -660,6 +675,7 @@ $('edit-reset').textContent = L('Reset this slide', 'Réinitialiser cette slide'
 $('edit-reset').onclick = () => { const d = deck[index], i = d.src; if (i == null || !ORIG.beats[i]) return; d.name = LANG === 'fr' ? ORIG.fr[i][0] : ORIG.beats[i].name; d.title = LANG === 'fr' ? ORIG.fr[i][1] : ORIG.beats[i].title; saveDeck(); applyDeck(); };
 $('slide-add').textContent = L('+ Add slide', '+ Ajouter une slide'); $('slide-del').textContent = L('Delete slide', 'Supprimer la slide'); $('slides-reset').textContent = L('Reset all slides', 'Tout réinitialiser');
 $('slide-add').onclick = () => { deck.splice(index + 1, 0, { src: null, name: L('New', 'Nouveau'), title: L('Your text here', 'Ton texte ici') }); saveDeck(); index += 1; applyDeck(); if (editing) { $('title').focus(); document.getSelection()?.selectAllChildren($('title')); } };
+buildSwatches();
 $('slide-solo').onclick = () => { deck[index].solo = !deck[index].solo; saveDeck(); soloNow(); };
 $('slide-del').onclick = () => { if (deck.length < 2) return; deck.splice(index, 1); saveDeck(); applyDeck(); };
 $('slides-reset').onclick = () => { try { localStorage.removeItem(deckKey()); localStorage.removeItem('pitch-edits'); } catch { /* nothing saved */ } location.reload(); };
