@@ -703,8 +703,12 @@ const INKS = [['White', '#ffffff'], ['Deezer purple', '#a238ff'], ['Lilac', '#c7
 function paintTitle() {
   const d = deck[index] || {}, title = $('title'), text = title.textContent;
   title.style.color = d.color || '';
-  if (editing || !text.includes('*')) return;               // while editing, the stars stay visible
-  title.replaceChildren(...text.split(/\*([^*]+)\*/).map((part, i) => { if (i % 2 === 0) return document.createTextNode(part); const s = document.createElement('span'); s.textContent = part; s.style.color = d.accent || '#a238ff'; return s; }));
+  if (editing || !/[*_~^]/.test(text)) return;             // while editing, the marks stay visible
+  // *word* takes the slide's accent colour (purple by default), _word_ turquoise, ~word~ pink, ^word^ yellow
+  const inks = { '*': d.accent || '#a238ff', '_': '#7aefec', '~': '#ff5fa2', '^': '#ffed7a' };
+  title.replaceChildren(...text.split(/(\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~|\^[^^\n]+\^)/).filter(Boolean).map(part => {
+    const mark = part[0]; if (!(mark in inks) || part.length < 3 || part[part.length - 1] !== mark) return document.createTextNode(part);
+    const s = document.createElement('span'); s.textContent = part.slice(1, -1); s.style.color = inks[mark]; return s; }));
 }
 function buildSwatches() {
   const box = $('swatches'); box.replaceChildren();
@@ -718,7 +722,7 @@ function keepEdit() { const d = deck[index]; if (!d) return; d.title = $('title'
 $('more').addEventListener('input', () => { deck[index].more = $('more').innerText.split('\n').map(s => s.trim()).filter(Boolean); saveDeck(); });
 $('more').addEventListener('keydown', event => { if (editing) event.stopPropagation(); });
 $('title').addEventListener('input', keepEdit); $('when').addEventListener('input', keepEdit);
-for (const id of ['title', 'when']) $(id).addEventListener('keydown', event => { if (!editing) return; event.stopPropagation(); if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); } });
+for (const id of ['title', 'when']) $(id).addEventListener('keydown', event => { if (!editing) return; event.stopPropagation(); if (event.key === 'Enter' && event.shiftKey) return; /* Shift+Enter: a new line */ if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); } });
 $('edit-text').onclick = () => setEditing(!editing);
 $('edit-reset').textContent = L('Reset this slide', 'Réinitialiser cette slide');
 $('edit-reset').onclick = () => { const base = DECK[LANG === 'fr' ? 'fr' : 'en'][index]; if (!base) return; Object.assign(deck[index], { name: base.name, title: base.title, more: [...(base.more || [])] }); delete deck[index].color; delete deck[index].accent; saveDeck(); applyDeck(); };

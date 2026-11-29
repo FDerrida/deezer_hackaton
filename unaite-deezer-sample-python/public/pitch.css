@@ -331,3 +331,6 @@ body.solo:not(.director) .more p { font-size: clamp(30px, 4.2vw, 80px); }
 body.editing .more { white-space: pre-line; outline: 1px dashed #c79bff; outline-offset: 6px; border-radius: 6px; min-height: 1.4em; font-weight: 700; font-size: 22px; color: #c79bff; cursor: text; }
 body.editing .more:empty::before { content: "Extra lines, one per line (they appear one by one)"; opacity: .5; }
 body.director .more { display: none; }
+
+#title { white-space: pre-line; }
+.more p { white-space: pre-line; }
