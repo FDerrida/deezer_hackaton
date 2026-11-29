@@ -14,7 +14,7 @@
   <section class="script">
     <header class="head">
       <p class="brand">Deezer<b>Dig</b> <span>pitch · 6 minutes</span></p>
-      <div class="clock"><span id="time">6:00</span><button id="pitch-start" class="pill go">Start pitch</button><button id="pitch-rehearse" class="pill ghost">Rehearse</button><button id="timer" class="pill">Start timer</button><button id="reset" class="pill ghost">Reset</button><button id="check-open" class="pill ghost">Checklist <b id="check-count"></b></button><button id="qa-open" class="pill ghost">Questions</button><button id="notes-toggle" class="pill ghost">Notes</button><button id="friend-open" class="pill ghost">Friend’s phone</button><button id="rec-save" class="pill ghost">Record this dig</button><button id="rec-use" class="pill ghost">Recorded cards: off</button><button id="lang" class="pill ghost">FR</button></div>
+      <div class="clock"><span id="time">6:00</span><button id="pitch-start" class="pill go">Start pitch</button><button id="pitch-rehearse" class="pill ghost">Rehearse</button><button id="timer" class="pill">Start timer</button><button id="reset" class="pill ghost">Reset</button><button id="check-open" class="pill ghost">Checklist <b id="check-count"></b></button><button id="qa-open" class="pill ghost">Questions</button><button id="notes-toggle" class="pill ghost">Notes</button><button id="friend-open" class="pill ghost">Friend’s phone</button><button id="rec-save" class="pill ghost">Record this dig</button><button id="rec-use" class="pill ghost">Recorded cards: off</button><button id="phone-home" class="pill ghost">Phone: home</button><button id="edit-text" class="pill ghost">Edit text</button><button id="edit-reset" class="pill ghost" hidden>Reset text</button><button id="lang" class="pill ghost">FR</button><button id="present" class="pill go">Present</button></div>
     </header>
     <div id="bar" class="bar"></div>
     <article class="beat">
@@ -60,6 +60,7 @@
     <p class="caption"><span id="cap-main">Live app at phone size.</span> <button id="reload" class="link">Restart the app</button><button id="friend-close" class="link" hidden> · Hide the friend’s phone</button></p>
   </section>
 </main>
+<button id="present-exit" class="present-exit" aria-label="Show the controls" hidden>⋯</button>
 <div id="check-veil" class="veil" hidden></div>
 <aside id="check" class="panel" aria-label="Presentation checklist" hidden>
   <header class="panel-head">

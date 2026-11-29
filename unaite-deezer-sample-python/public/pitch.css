@@ -295,3 +295,14 @@ body.director.rehearse::after { content: "REHEARSAL · N hides the lines"; posit
 .beat-nav span { font-size: 13px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: center; }
 #title { cursor: pointer; }
 body.director .beat-nav { display: none; } body.director #title { cursor: default; }
+
+/* recorded cards stay available as a fallback */
+#rec-save, #rec-use { display: inline-block; }
+/* editing the slide text in place */
+body.editing #title, body.editing #when { outline: 1px dashed #c79bff; outline-offset: 6px; border-radius: 6px; cursor: text; }
+body.editing .beat-nav { opacity: .3; pointer-events: none; }
+/* presentation mode: every control is hidden; a faint ⋯ in the corner (or P / Esc) brings them back */
+body.present .head, body.present .bar, body.present .caption, body.present .foot, body.present .steps { display: none !important; }
+body.present .beat-nav { opacity: .35; transition: opacity .2s; } body.present .beat-nav:hover { opacity: 1; }
+.present-exit { position: fixed; z-index: 40; top: 10px; left: 12px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none; color: #fff; font-size: 20px; opacity: .18; cursor: pointer; }
+.present-exit:hover { opacity: .9; background: #ffffff1f; } .present-exit[hidden] { display: none; }

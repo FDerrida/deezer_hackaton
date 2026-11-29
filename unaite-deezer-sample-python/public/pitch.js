@@ -56,12 +56,17 @@ const BEATS_FR = [
   ['Questions', 'Si on nous demande…', 'Est-ce vrai ? Aujourd’hui le guide doit s’appuyer sur des faits documentés et dire quand il n’est pas sûr, et nous avons vérifié nous-mêmes les histoires de cette démo. La suite : appuyer chaque histoire sur des sources fiables et sur ce que fournissent les artistes.'],
 ];
 let index = 0, left = 360, ticking = 0;
+// The presenter's own wording, typed on the page with "Edit text". Kept in this browser, per language and per slide.
+let edits = {}; try { edits = JSON.parse(localStorage.getItem('pitch-edits') || '{}'); } catch { edits = {}; }
+const editKey = () => (typeof LANG !== 'undefined' ? LANG : 'en') + ':' + index;
 
 function render() {
   const beat = BEATS[index];
   const fr = typeof LANG !== 'undefined' && LANG === 'fr' ? BEATS_FR[index] : null, name = fr ? fr[0] : beat.name;
   $('when').textContent = document.body.classList.contains('cinema') ? name : `${beat.at} · ${index + 1} of ${BEATS.length} · ${name}`;
-  const title = $('title'); title.textContent = fr ? fr[1] : beat.title; title.style.animation = 'none'; void title.offsetWidth; title.style.animation = '';
+  const own = edits[editKey()] || {};
+  if (own.name) $('when').textContent = own.name;
+  const title = $('title'); title.textContent = own.title || (fr ? fr[1] : beat.title); title.style.animation = 'none'; void title.offsetWidth; title.style.animation = '';
   $('say').textContent = fr ? fr[2] : beat.say; $('do').textContent = beat.act; $('note').textContent = beat.note;
   $('bar').replaceChildren(...BEATS.map((b, i) => { const s = document.createElement('i'); s.className = (b.demo ? 'demo ' : '') + (i <= index ? 'on' : ''); return s; }));
   for (const [i, li] of [...$('list').children].entries()) li.firstChild.classList.toggle('on', i === index);
@@ -151,7 +156,6 @@ const SAY = LANG === 'fr'
 
 // ---- stage mode: the left side shows only the key phrase. "Notes" shows the full script for rehearsal. ----
 let stageMode = true; // the left side always shows only the key phrase; the presenter moves it by hand
-try { localStorage.setItem('dig-recorded-on', '0'); } catch { /* the pitch is live: recorded cards stay off */ }
 function applyStage() { document.body.classList.toggle('cinema', stageMode || directing); $('notes-toggle').classList.toggle('on', !stageMode); render(); }
 $('notes-toggle').onclick = () => { stageMode = true; // notes are switched off for the live pitch
   try { localStorage.setItem('pitch-notes', stageMode ? '0' : '1'); } catch { /* not saved */ } applyStage(); };
@@ -567,8 +571,28 @@ $('rec-save').onclick = () => { let n = 0; try { n = $('app').contentWindow.save
 $('rec-use').onclick = () => { try { localStorage.setItem('dig-recorded-on', localStorage.getItem('dig-recorded-on') === '1' ? '0' : '1'); } catch { return; } recState(); };
 recState();
 // The presenter moves the text by hand: click the phrase or the → under it to go on, ← to go back.
-const stepBeat = by => { if (directing) return; go(index + by); };
+const stepBeat = by => { if (directing || editing) return; go(index + by); };
 $('beat-next').onclick = () => stepBeat(1); $('beat-prev').onclick = () => stepBeat(-1);
 $('title').onclick = () => stepBeat(1);
+// ---- edit the slide text on the page (saved in this browser), phone home, and presentation mode ----
+let editing = false;
+function setEditing(on) {
+  editing = on; document.body.classList.toggle('editing', on);
+  for (const id of ['title', 'when']) { $(id).contentEditable = on ? 'plaintext-only' : 'false'; if (on && $(id).contentEditable !== 'plaintext-only') $(id).contentEditable = 'true'; }
+  $('edit-text').textContent = on ? L('Done editing', 'Terminer') : L('Edit text', 'Modifier le texte'); $('edit-text').classList.toggle('on', on);
+  $('edit-reset').hidden = !on; if (on) $('title').focus(); else render();
+}
+function keepEdit() { edits[editKey()] = { title: $('title').textContent.trim(), name: $('when').textContent.trim() }; try { localStorage.setItem('pitch-edits', JSON.stringify(edits)); } catch { /* not saved */ } }
+$('title').addEventListener('input', keepEdit); $('when').addEventListener('input', keepEdit);
+for (const id of ['title', 'when']) $(id).addEventListener('keydown', event => { if (!editing) return; event.stopPropagation(); if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); } });
+$('edit-text').onclick = () => setEditing(!editing);
+$('edit-reset').textContent = L('Reset this slide', 'Réinitialiser cette slide');
+$('edit-reset').onclick = () => { delete edits[editKey()]; try { localStorage.setItem('pitch-edits', JSON.stringify(edits)); } catch { /* not saved */ } render(); };
+$('phone-home').textContent = L('Phone: home', 'Téléphone : accueil');
+$('phone-home').onclick = () => { try { const phone = $('app').contentWindow; phone.closeShare?.(); phone.stopVoice(); phone.stopMusic(); phone.show('home'); } catch { $('app').src = '/dig'; } };
+function setPresent(on) { document.body.classList.toggle('present', on); $('present-exit').hidden = !on; if (on) { setEditing(false); toggleChecks(false); } }
+$('present').textContent = L('Present', 'Présenter');
+$('present').onclick = () => setPresent(true); $('present-exit').onclick = () => setPresent(false);
+document.addEventListener('keydown', event => { if (event.target.closest?.('input, [contenteditable=true], [contenteditable=plaintext-only]')) return; if (event.key === 'p') setPresent(!document.body.classList.contains('present')); if (event.key === 'Escape' && document.body.classList.contains('present') && !directing) setPresent(false); });
 applyStage();
 render(); showTime();
