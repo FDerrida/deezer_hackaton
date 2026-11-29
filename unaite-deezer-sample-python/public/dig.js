@@ -25,7 +25,8 @@ On "Another song": move to ONE connected song (sample, influence, rival, collabo
 
 let favourites = [];
 function notesFor(start) { // adds the listener's favourite artists when the server's 1500-character limit allows
-  const base = NOTES(start), names = favourites.filter(n => !start.includes(n)).slice(0, 5).join(', ');
+  const base = NOTES(String(start).slice(0, 100)), // long requests must not push the notes over the server's limit
+    names = favourites.filter(n => !start.includes(n)).slice(0, 5).join(', ');
   const personal = names ? `\nPERSONAL: the listener's favourite artists include ${names}. When a real, documented link exists (collaboration, same scene, sample, influence), say it: "You have X in your favourites…". Never force a fake link.` : '';
   return (base + personal).length <= 1480 ? base + personal : base;
 }
@@ -487,9 +488,9 @@ const LENSES = [
   ['In their words', 'what the artist has said publicly about it (paraphrase, never invent a quote)'],
 ];
 const pictures = new Map();
-async function pictureFor(name) {
+async function pictureFor(name, place) { // `place`: the card is about a scene, so the name is a city or a venue
   if (!name || /^(france|europe|the world|le monde)$/i.test(name.trim())) return null; // too broad to picture
-  if (pictures.has(name)) return pictures.get(name);
+  if (pictures.has(name + (place ? '|p' : ''))) return pictures.get(name + (place ? '|p' : ''));
   const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
   let found = null;
   try { // an artist: Deezer's own portrait is sharp and well framed. Only when the name is exactly that artist's.
@@ -497,7 +498,9 @@ async function pictureFor(name) {
     const node = data.search?.results?.artists?.edges?.[0]?.node;
     if (node && plain(node.name) === plain(name) && plain(name).length > 3 && first(node.picture?.urls)) found = { url: first(node.picture.urls), credit: '' };
   } catch { /* try Wikipedia */ }
-  if (!found) try { // a place or anyone else: Wikipedia, by exact page title, and only if the picture is large enough
+  // Wikipedia only for places. For anything else an exact page title can be the wrong thing entirely
+  // (a label called Exhale is not the article about breathing), so the artist's portrait is kept instead.
+  if (!found && place) try {
     const reply = await originalFetch(`/api/dig/image?lang=${LANG}&q=${encodeURIComponent(name)}`, { credentials: 'same-origin' }); const d = await reply.json();
     if (reply.ok && d.image) found = { url: d.image, credit: 'Wikimedia Commons', page: d.page };
   } catch { /* the artist portrait is used */ }
@@ -505,13 +508,15 @@ async function pictureFor(name) {
     const ok = await new Promise(resolve => { const img = new Image(); img.onload = () => resolve(img.naturalWidth >= 700 && img.naturalHeight >= 600); img.onerror = () => resolve(false); img.src = found.url; setTimeout(() => resolve(false), 6000); });
     if (!ok) found = null;
   }
-  pictures.set(name, found); return found;
+  pictures.set(name + (place ? '|p' : ''), found); return found;
 }
 const LENS_NAME = { SONG: 'The song', SCENE: 'The scene', ERA: 'The era', SOUND: 'The sound', LOOK: 'The look', RIPPLE: 'The ripple', WORDS: 'In their words' };
 // What the search is about: the song, plus the listener's favourites so a real link to them can be made.
 function subjectFor(song) {
+  const asked = dig.topic ? ` (the listener asked: "${dig.topic.slice(0, 70)}": keep the stories close to that)` : '';
   const also = favourites.filter(n => !same(n, song.artist)).slice(0, 3).join(', ');
-  return (`"${song.title}" by ${song.artist}` + (also ? ` (the listener also loves ${also}: mention one only if a real, documented link exists)` : '')).slice(0, 200);
+  const base = `"${song.title}" by ${song.artist}` + asked, more = also ? ` (the listener also loves ${also}: mention one only if a real, documented link exists)` : '';
+  return (base + more).length <= 200 ? base + more : base.slice(0, 200);
 }
 // What we know about the listener beyond favourites. GET /api/listener/profile -> { lines: ["Most played this month: …", …] }
 // is optional: when the team's endpoint for listening history and Flow exists, its lines are passed to every search.
@@ -545,7 +550,7 @@ async function research(song, avoid) {
   const taken = new Set();
   for (const card of cards) {
     if (!card.about || same(card.about, song.artist)) continue;
-    Promise.race([pictureFor(card.about), new Promise(resolve => setTimeout(() => resolve(null), 7000))]).then(pic => {
+    Promise.race([pictureFor(card.about, card.lens === 'The scene'), new Promise(resolve => setTimeout(() => resolve(null), 7000))]).then(pic => {
       if (!pic || taken.has(pic.url)) return;
       taken.add(pic.url); card.photo = pic.url; card.crop = 0; card.credit = [card.about, pic.credit].filter(Boolean).join(' · ');
       if (view === 'story' && !shared && dig.cards[dig.at] === card) { setPhoto(card.photo); $('credit').textContent = '📷 ' + card.credit; $('app').dataset.crop = '0'; }
@@ -640,14 +645,35 @@ function setTalk(on, quiet) {
   audioReady(); duck(false);
   micStart().then(() => { if (talk && !quiet && !busy && dig.cards[dig.at]) speak(dig.cards[dig.at].spoken || dig.cards[dig.at].text); });
 }
-async function startDig(start, resume, seed) {
+// A dig that starts from words (typed, spoken, or a scene card) and not from a playing song: a web search first finds
+// the best-known song for it, then the dig runs on that song, sourced like any other.
+let pendingTopic = '';
+async function startTopic(words) {
   if (busy) return;
+  const topic = String(words || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  audioReady(); stopVoice(); epoch += 1; const mine = epoch; shared = false;
+  Object.assign(dig, { start: topic, cards: [], at: 0, seed: null, research: true, extra: [], frozen: false });
+  $('v-story').classList.remove('failed', 'shared'); setTalk(false); show('story');
+  $('title').textContent = LANG === 'fr' ? 'Je cherche par où commencer' : 'Finding where to start'; $('title').classList.add('news');
+  $('text').textContent = '“' + topic + '”'; $('dots').replaceChildren(); $('source').hidden = true; $('credit').textContent = '';
+  setBusy(true, 'Digging…');
+  try {
+    const next = await post('/api/dig/next', { subject: `the topic "${topic.slice(0, 110)}" (choose the best-known song that represents it)`, language: LANG, avoid: [] });
+    const song = { id: '', title: next.title, artist: next.artist, cover: '', preview: '', reason: '' };
+    await findOnDeezer(song); if (!song.id) throw new Error('no_match');
+    if (mine !== epoch) return;
+    setBusy(false); pendingTopic = topic; return startDig(`${song.title} by ${song.artist}`, false, song);
+  } catch { if (mine !== epoch) return; setBusy(false); return startDig(topic.slice(0, 100), false, undefined, true); } // no search: the guide starts from memory
+}
+async function startDig(start, resume, seed, plain) {
+  if (busy) return;
+  if (!seed && !resume && !plain) return startTopic(start);
   audioReady(); stopVoice(); if (!seed) stopMusic();
   epoch += 1; const mine = epoch; shared = false; waiting = false; seen = 0; aheadPending = false;
-  Object.assign(dig, { start, cards: [], at: 0, seed: seed || null, research: true, extra: [], frozen: false });
+  Object.assign(dig, { start, cards: [], at: 0, seed: seed || null, research: true, extra: [], frozen: false, topic: pendingTopic }); pendingTopic = '';
   $('v-story').classList.remove('shared'); setTalk(false);
   $('v-story').classList.remove('failed');
-  show('story'); $('title').textContent = seed ? seed.title : start; $('text').textContent = 'Your guide is finding where to begin…'; $('reason').textContent = ''; $('dots').replaceChildren();
+  show('story'); $('title').textContent = seed ? seed.title : (start.length > 28 ? 'Digging…' : start); $('text').textContent = 'Your guide is finding where to begin…'; $('reason').textContent = ''; $('dots').replaceChildren();
   setBusy(true, 'Digging…');
   if (seed) { seed.photo ||= await artistPhoto(seed.artist) || seed.cover; if (mine === epoch) setPhoto(seed.photo); }
   else artistPhoto(start).then(url => { if (url && mine === epoch && !dig.cards.length) setPhoto(url); });

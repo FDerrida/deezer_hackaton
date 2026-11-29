@@ -769,3 +769,6 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .app[data-crop="1"] .photo { object-position: 35% 18%; transform: scale(1.05); }
 .app[data-crop="2"] .photo { object-position: 65% 14%; transform: scale(1.08); }
 .app[data-crop="3"] .photo { object-position: 50% 28%; transform: scale(1.1); }
+
+/* a headline never grows past four lines or runs off the screen */
+.title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
