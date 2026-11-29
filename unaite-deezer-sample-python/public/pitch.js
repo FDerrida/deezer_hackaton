@@ -179,6 +179,8 @@ function openDeezer(withDig) {
   if (withDig) { try { $('app').contentWindow.stopMusic(); } catch { /* the presenter's phone keeps playing */ } }
   friendScreen('app'); $('app2').src = '/dig?phone=' + Date.now() + (withDig ? '#friend' : '#friend-home');
 }
+// The message a friend gets: the fact that makes them want to open it, not just a name.
+function hook(card) { return (LANG === 'fr' ? 'Tu savais ? ' : 'Did you know? ') + firstLine(card.text) + ' 👀'; }
 function renderChat() {
   const body = $('chat-body'); body.replaceChildren(tag('span', SAY.today, 'chat-time'));
   if (!sharedDig) { if (!chatLog.length) body.append(tag('p', SAY.empty, 'chat-empty')); renderTyped(); return; }
@@ -191,7 +193,7 @@ function renderChat() {
   const song = card.song ? `${card.song.title} · ${card.song.artist}` : (card.artist || headline);
   const text = tag('div'); text.append(tag('b', song), tag('span', SAY.stories(count)), tag('small', 'deezer.com'));
   preview.append(art, text); preview.onclick = () => openDeezer(true);
-  message.append(tag('span', sharedDig.text || SAY.know(card.artist || headline)), link, preview); body.append(message);
+  message.append(tag('span', sharedDig.text || hook(card)), link, preview); body.append(message);
   renderTyped();
 }
 function renderTyped() { // the friend's own messages: blue, on the right, with "Delivered" under the last one
@@ -218,7 +220,7 @@ async function friendReceives(card, count, text) {
   if ($('phone2').hidden) return;                              // phone closed: the message waits in Messages
   if (!$('chat').hidden) { showTyping(); await wait(1100); if (run === shareRun) renderChat(); return; } // chat open: typing, then the message
   await wait(900); if (run !== shareRun) return;
-  $('f-note-text').textContent = text || SAY.know(card.artist || card.title); $('f-note').hidden = false; // a notification, on any screen
+  $('f-note-text').textContent = text || hook(card); $('f-note').hidden = false; // a notification, on any screen
 }
 window.addEventListener('message', event => {
   if (event.origin === location.origin && event.source === $('app').contentWindow && event.data?.type === 'dig-typing') { showTyping(); return; }

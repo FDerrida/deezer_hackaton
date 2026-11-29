@@ -785,3 +785,5 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .story .dots i.here u { display: block; opacity: .78; }
 .app:has(#v-story:not([hidden])) .top { padding-top: 60px; }
 @media (min-width: 761px) { .story .dots { top: 24px; left: clamp(4px, 2vw, 30px); right: clamp(74px, 7vw, 110px); } }
+
+.cp-box input { text-overflow: ellipsis; }

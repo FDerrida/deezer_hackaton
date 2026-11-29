@@ -184,6 +184,9 @@ const COMMANDS = [
   [/(another|next|new|different) (song|track|one|tune)|skip (this|it|the song)|^skip$|autre (titre|chanson|morceau)|(titre|chanson|morceau) suivante?|passe (à la suite|au suivant)/, () => $('other').click(), 'Another song'],
   [/previous (song|track)|last (song|track)|(titre|chanson|morceau) pr[ée]c[ée]dente?|(titre|chanson|morceau) d.avant/, () => { const list = songsSeen(), i = list.indexOf(nowPlaying); if (i > 0) playSong(list[i - 1]); else if (list[0]) playSong(list[0]); }, 'Previous song'],
   [/^(pause|pause (the music|it|the song)|stop the music|mets? (sur )?pause|coupe la musique)$/, () => { if (isPlaying) togglePlay(); }, 'Music paused'],
+  // "play it", "play that song", "put that music on", "play the song you just mentioned": the song this card talks about
+  [/^(?:can you |could you |please )?(?:play|put|put on|listen to|start|joue[rz]?|mets|lance)\s+(?:it|that|that one|this one|that song|that track|that music|the song|the track|the music|this music|ça|le|la|celui-là|celle-là|cette chanson|cette musique|ce morceau|le morceau|la chanson)(?:\s+on)?(?:\s+(?:you|that you|tu|que tu)\b.*)?(?:\s+for me)?$/, () => playMentioned(), 'Looking for it…'],
+  [/^(?:play|put on|joue|mets|lance)\s+(?:the |a |la |le |une? )?(?:song|track|music|chanson|musique|morceau|titre)\s+(?:you|that you|tu|que tu|dont tu)\b.*$/, () => playMentioned(), 'Looking for it…'],
   // "play Bella by GIMS", "play a song from the album Subliminal", "put on something by SCH"
   [/^(?:can you |could you |i want (?:you )?to |je veux (?:que tu )?)?(?:play|put on|listen to|joue[rz]?|mets|lance)\s+(?:me\s+|moi\s+)?(?!$|this\b|it\b|the music\b|the song\b|ce titre\b|ça\b)(.+)$/, (m) => playRequest(m[1]), 'Looking for it…'],
   [/^(play|resume|play the music|play this( song)?|reprends|relance|remets la musique|joue( ce titre| ça)?)$/, () => { if (!isPlaying) togglePlay(); }, 'Music playing'],
@@ -194,6 +197,17 @@ const COMMANDS = [
   [/^(stop|end|end the dig|that.s all|termine|arr[êe]te|c.est tout|fin)$/, () => finish(), 'Dig ended'],
 ];
 // "Play …" by voice: find what was asked for on Deezer, play it, and carry the dig on from that song.
+// Works out which song the card on screen is talking about: a title in quotation marks, else the person or band the
+// card is about, else a song connected to the current one.
+function playMentioned() {
+  const card = dig.cards[dig.at]; if (!card) return;
+  const current = card.song?.title || '';
+  const quoted = [...String(card.text + ' ' + (card.spoken || '')).matchAll(/[“"«]\s*([^”"»]{2,60}?)\s*[”"»]/g)].map(m => m[1]).find(t => !same(t, current));
+  if (quoted) return playRequest(`${quoted} ${card.about && !same(card.about, quoted) ? card.about : card.artist || ''}`);
+  if (card.about && !same(card.about, card.artist) && card.lens !== 'The scene') return playRequest(card.about);
+  if (!isPlaying && nowPlaying) { togglePlay(); return; }   // nothing else is named: make sure the current song is playing
+  $('other').click();                                        // already playing: move to a connected song
+}
 async function playRequest(words) {
   if (busy || !dig.cards.length) return;
   const query = String(words || '').replace(/\b(a|one|some|the|any) (song|track|tune|titre|chanson|morceau)s?\b/g, ' ').replace(/\b(from|off|of|by|de|du|par)\s+(the\s+)?(album|artist|band|singer|l.album|l.artiste)\b/g, ' ')
@@ -913,7 +927,8 @@ function sendToFriend(text) {
   const cards = dig.cards.slice(0, seen + 1).map(c => ({ sources: (c.sources || []).slice(0, 1), lens: c.lens || '', reaction: c.reaction || '', headline: c.headline, title: c.title, artist: c.artist, text: c.text, photo: c.photo,
     song: c.song && { id: c.song.id, title: c.song.title, artist: c.song.artist, cover: c.song.cover, preview: c.song.preview || '' } }));
   try { localStorage.setItem('dig-shared', JSON.stringify(cards)); } catch { return false; }
-  window.parent.postMessage({ type: 'dig-share', card: cards[0], count: cards.length, text: text || '' }, location.origin);
+  const pick = shareCard(), at = Math.max(0, dig.cards.indexOf(pick));
+  window.parent.postMessage({ type: 'dig-share', card: cards[Math.min(at, cards.length - 1)], count: cards.length, text: text || shareHook() }, location.origin);
   note('Delivered ✓'); return true;
 }
 function openFromFriend() { // the friend tapped the card in their chat: Deezer opens, then the shared dig
@@ -944,14 +959,19 @@ $('end').onclick = () => { if (view === 'recap') { stopMusic(); show('home'); } 
 $('home-link').addEventListener('click', event => { if (view === 'recap' || view === 'guide') { event.stopPropagation(); stopVoice(); show('start'); } }, true);
 
 // ---- sharing, as on a phone: the share sheet, then a message to a friend ----
-function shareCard() { return dig.cards[0] || null; }
+function shareCard() { return dig.cards.slice(0, seen + 1).find(c => c.reaction && c.headline) || dig.cards[0] || null; } // the card you reacted to, else the first
+function shareHook() { // one line that makes a friend want to open it
+  const card = shareCard(); if (!card) return '';
+  const fact = firstSentence(card.text).replace(/\s+/g, ' ').trim();
+  return ((LANG === 'fr' ? 'Tu savais ? ' : 'Did you know? ') + fact + ' 👀').slice(0, 280);
+}
 function closeShare() { for (const id of ['sheet-veil', 'share-sheet', 'compose']) $(id).hidden = true; }
 function openShareSheet() {
   const card = shareCard(); if (!card) return;
   for (const [img, title] of [['ss-img', 'ss-title'], ['cp-img', 'cp-title']]) { if (card.photo) $(img).src = card.photo; $(title).textContent = card.song ? `${card.song.title} · ${card.song.artist}` : card.title; }
   $('sheet-veil').hidden = false; $('share-sheet').hidden = false; $('compose').hidden = true;
 }
-function openCompose() { $('share-sheet').hidden = true; $('compose').hidden = false; $('cp-input').value = ''; setTimeout(() => $('cp-input').focus({ preventScroll: true }), 80); }
+function openCompose() { $('share-sheet').hidden = true; $('compose').hidden = false; $('cp-input').value = shareHook(); setTimeout(() => $('cp-input').focus({ preventScroll: true }), 80); }
 function deliver(text) { // sends the dig; on the pitch page it arrives on the friend's phone
   closeShare();
   if (EMBEDDED) { sendToFriend(text); return; }
