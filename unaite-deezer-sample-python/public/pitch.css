@@ -349,3 +349,24 @@ body.solo:not(.director) .wave { opacity: .34; }
 .wave i { max-width: none; border-radius: 999px; background: #fff; transform-origin: center; max-height: 78vh; }
 @keyframes wave-bar { from { transform: scaleY(.22); } to { transform: scaleY(1); } }
 body.solo:not(.director) .wave { opacity: .09; }
+
+/* text arrives word by word (rise, sharpen, settle) and leaves softly */
+#title { animation: none !important; }
+#title .w { display: inline-block; opacity: 0; filter: blur(14px); transform: translateY(.38em) scale(.98); animation: word-in .9s cubic-bezier(.16, 1, .3, 1) forwards; will-change: transform, filter, opacity; }
+@keyframes word-in { to { opacity: 1; filter: blur(0); transform: none; } }
+#when { animation: kicker-in .7s ease both; }
+@keyframes kicker-in { from { opacity: 0; letter-spacing: .5em; } }
+.more p { filter: blur(12px); transform: translateY(18px) scale(.985); transition: opacity .7s ease, transform .9s cubic-bezier(.16, 1, .3, 1), filter .8s ease; }
+.more p.in { filter: blur(0); }
+body.leaving #title, body.leaving .more, body.leaving #when { opacity: 0; filter: blur(10px); transform: translateY(-14px) scale(.985); transition: opacity .24s ease, transform .26s ease, filter .26s ease; }
+body.editing #title .w { animation: none; opacity: 1; filter: none; transform: none; }
+@media (prefers-reduced-motion: reduce) { #title .w { animation: none; opacity: 1; filter: none; transform: none; } }
+
+/* artist bubbles around the partners slide */
+.orbit { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .6s ease; }
+body.bubbles:not(.director) .orbit { opacity: 1; }
+.orbit img { position: absolute; border-radius: 50%; object-fit: cover; transform: translate(-50%, -50%) scale(0); box-shadow: 0 18px 50px #000a, 0 0 0 3px #ffffff1f; }
+body.bubbles .orbit img { animation: bubble-in .8s cubic-bezier(.16, 1, .3, 1) forwards, bubble-float 6s ease-in-out infinite alternate; }
+@keyframes bubble-in { to { transform: translate(-50%, -50%) scale(1); } }
+@keyframes bubble-float { from { margin-top: -8px; } to { margin-top: 10px; } }
+body.bubbles:not(.director) .wave { opacity: 0; }

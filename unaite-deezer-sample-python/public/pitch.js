@@ -629,14 +629,25 @@ function paintMore() {
   const lines = (typeof deck !== 'undefined' && deck && deck[index]?.more) || [], box = $('more');
   if (editing) { box.textContent = lines.join('\n'); box.hidden = false; return; }
   box.hidden = !lines.length;
+  const partners = deck[index] && (deck[index].bubbles ?? /partner|partenaire/i.test(deck[index].name));
+  if (partners && shown >= 1) showBubbles(); document.body.classList.toggle('bubbles', !!partners && shown >= 1);
   box.replaceChildren(...lines.map((line, i) => { const el = document.createElement('p'); el.textContent = line; el.style.color = (i === 0 && deck[index].accent) || MORE_INKS[i % MORE_INKS.length]; el.className = i < shown ? 'in' : ''; return el; }));
+}
+// Artist pictures floating around the partners slide, taken from the favourite artists shown in the phone.
+function showBubbles() {
+  const box = $('orbit'); if (box.children.length) return;
+  let urls = []; try { urls = [...new Set([...$('app').contentDocument.querySelectorAll('img')].map(i => i.src).filter(s => /\/artist\//.test(s)))].slice(0, 9); } catch { urls = []; }
+  const spots = [[6, 18, 150], [20, 40, 115], [86, 14, 135], [92, 46, 120], [35, 10, 95], [64, 8, 105], [50, 26, 125], [7, 64, 100], [94, 76, 95]]; // above and beside the text, never on it
+  urls.forEach((src, i) => { const img = document.createElement('img'), [x, y, size] = spots[i]; img.src = src.replace(/\/\d+x\d+-/, '/500x500-'); img.alt = '';
+    img.style.left = x + '%'; img.style.top = y + '%'; img.style.width = img.style.height = size + 'px'; img.style.animationDelay = (i * 90) + 'ms, ' + (-i * 0.7) + 's'; img.onerror = () => img.remove(); box.append(img); });
 }
 const stepBeat = by => {
   if (directing || editing) return;
   const lines = (deck[index]?.more || []).length;
   if (by > 0 && shown < lines) { shown += 1; paintMore(); return; }   // first the next coloured line, then the next slide
   if (by < 0 && shown > 0) { shown -= 1; paintMore(); return; }
-  go(index + by);
+  const to = index + by; if (to < 0 || to >= deck.length) return;
+  document.body.classList.add('leaving'); setTimeout(() => { document.body.classList.remove('leaving'); go(to); }, 260); // the text leaves, then the next one arrives
 };
 $('beat-next').onclick = () => stepBeat(1); $('beat-prev').onclick = () => stepBeat(-1);
 $('title').onclick = () => stepBeat(1);
@@ -703,12 +714,27 @@ const INKS = [['White', '#ffffff'], ['Deezer purple', '#a238ff'], ['Lilac', '#c7
 function paintTitle() {
   const d = deck[index] || {}, title = $('title'), text = title.textContent;
   title.style.color = d.color || '';
-  if (editing || !/[*_~^]/.test(text)) return;             // while editing, the marks stay visible
+  if (editing) return;                                     // while editing, the marks stay visible
+  if (!/[*_~^]/.test(text)) { wordsIn(title); return; }
   // *word* takes the slide's accent colour (purple by default), _word_ turquoise, ~word~ pink, ^word^ yellow
   const inks = { '*': d.accent || '#a238ff', '_': '#7aefec', '~': '#ff5fa2', '^': '#ffed7a' };
   title.replaceChildren(...text.split(/(\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~|\^[^^\n]+\^)/).filter(Boolean).map(part => {
     const mark = part[0]; if (!(mark in inks) || part.length < 3 || part[part.length - 1] !== mark) return document.createTextNode(part);
     const s = document.createElement('span'); s.textContent = part.slice(1, -1); s.style.color = inks[mark]; return s; }));
+  wordsIn(title);
+}
+// Each word comes in on its own: it rises, sharpens and settles, one after the other.
+function wordsIn(box) {
+  let n = 0; const out = [];
+  for (const node of [...box.childNodes]) {
+    const color = node.nodeType === 1 ? node.style.color : '';
+    for (const piece of node.textContent.split(/(\s+)/)) {
+      if (!piece) continue;
+      if (/^\s+$/.test(piece)) { out.push(document.createTextNode(piece)); continue; }
+      const w = document.createElement('span'); w.className = 'w'; w.textContent = piece; if (color) w.style.color = color; w.style.animationDelay = (n++ * 70) + 'ms'; out.push(w);
+    }
+  }
+  box.replaceChildren(...out);
 }
 function buildSwatches() {
   const box = $('swatches'); box.replaceChildren();
