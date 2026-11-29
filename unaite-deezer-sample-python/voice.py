@@ -17,6 +17,7 @@ GRADIUM_TTS_URL = 'https://api.gradium.ai/api/speech/tts'
 GRADIUM_VOICES_URL = 'https://api.gradium.ai/api/voices/'
 DEFAULT_VOICE_ID = 'Bla6SbVMczYnOhfK'  # A Gradium flagship voice; override with GRADIUM_VOICE_ID.
 # Fast enough for spoken turns (~0.5s). The newest Flash models were overloaded (503/504) when tested.
+TTS_MODEL = 'gradium-tts-beta-202611'  # Gradium's current beta voice model: more natural than 'default' to our ears
 DEFAULT_MODEL = 'gemini-3.5-flash-lite'  # Override with GEMINI_MODEL.
 FALLBACK_MODEL = 'gemini-3.5-flash'      # Tried once when the main model is overloaded or times out.
 LLM_TIMEOUT_MS = 15000
@@ -213,9 +214,8 @@ class VoiceBackend:
                                        {'x-api-key': self.gradium_key, 'Content-Type': 'application/json'},
                                        {'text': text, 'voice_id': voice_id or self.voice_id,
                                         'output_format': 'wav', 'only_audio': True,
-                                        # Gradium voice settings: a higher temperature gives a more varied, less flat delivery
-                                        # (0.0-1.4, default 0.7); a small positive padding bonus slows the pace a little.
-                                        'json_config': {'temp': 1.0, 'padding_bonus': 0.3}})
+                                        # Gradium voice settings, chosen by ear: the newer beta model with a slightly raised temperature.
+                                        'model_name': TTS_MODEL, 'json_config': {'temp': 0.9}})
         if not 200 <= status < 300 or not audio:
             raise VoiceError()
         return audio

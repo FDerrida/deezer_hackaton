@@ -203,9 +203,9 @@
       const stream = {ws, sampleRate: 48000, early: []};
       await new Promise((resolve, reject) => {
         ws.onopen = () => {
-          ws.send(JSON.stringify({type: 'setup', model_name: 'default', output_format: 'pcm',
-                                  // more varied, slightly slower delivery (Gradium voice settings)
-                                  json_config: {temp: 1.0, padding_bonus: 0.3},
+          ws.send(JSON.stringify({type: 'setup', model_name: 'gradium-tts-beta-202611', output_format: 'pcm',
+                                  // Gradium voice settings, chosen by ear: the beta model, slightly raised temperature
+                                  json_config: {temp: 0.9},
                                   ...(voiceId ? {voice_id: voiceId} : {})}));
           resolve();
         };

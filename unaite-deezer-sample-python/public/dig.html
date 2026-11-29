@@ -30,7 +30,8 @@
     <button id="now" class="now" hidden></button>
     <canvas id="eq" class="eq" aria-hidden="true"></canvas>
     <button id="sound" class="pill" hidden>🎙 Talk live</button>
-    <button id="end" class="pill end-x" aria-label="End the dig" hidden>✕</button>
+    <button id="share-top" class="pill end-x share-x" aria-label="Share this dig" hidden>↗</button>
+    <button id="end" class="pill end-x" aria-label="Close" hidden>✕</button>
     <button id="home-link" class="pill" data-view="home">Back to Deezer</button>
   </header>
 
@@ -117,8 +118,9 @@
     <button id="resume" class="welcome" hidden></button>
     <div id="doors" class="doors"></div>
     <form id="own" class="bar">
-      <input id="own-input" maxlength="120" placeholder="Or ask anything: a city, a year, a sound…" aria-label="What do you want to dig into">
-      <button class="pill solid">Dig</button>
+      <input id="own-input" maxlength="120" placeholder="Ask anything…" aria-label="What do you want to dig into">
+      <button type="button" id="own-mic" class="mic-btn" aria-label="Say it out loud">🎙</button>
+      <button class="pill solid go-btn" aria-label="Start">→</button>
     </form>
     <button id="guide-open" class="link">Your guide: <b id="guide-name">…</b> · change</button>
   </section>
@@ -132,7 +134,6 @@
       <button class="pill solid">Create</button>
     </form>
     <p id="custom-hint" class="field-hint" role="status"></p>
-    <button class="link" data-view="start">← Back</button>
   </section>
 
   <!-- STORY: the artist fills the screen; swipe up for more -->
@@ -187,18 +188,48 @@
   <!-- RECAP: what the listener keeps, and what a friend receives -->
   <section id="v-recap" class="view recap" hidden>
     <p class="kicker">Your dig playlist</p>
+    <div id="recap-trail" class="trail-row" aria-label="Where this dig travelled"></div>
     <h1 id="recap-title" class="headline" tabindex="-1"></h1>
     <p id="recap-line" class="recap-line"></p>
     <div id="recap-covers" class="covers"></div>
-    <div id="recap-trail" class="trail-row" aria-label="Where this dig travelled"></div>
     <p id="recap-stat" class="hint"></p>
     <div class="row">
-      <button id="share" class="pill solid">See what a friend receives</button>
-      <button id="save" class="pill">Save as Deezer playlist</button>
+      <button id="save" class="pill solid">Save as Deezer playlist</button>
       <button id="again" class="pill" data-view="start">Start another dig</button>
-      <button class="pill" data-view="home">Back to Deezer</button>
     </div>
     <p id="recap-status" class="hint" role="status"></p>
+    <button id="share" hidden></button>
+  </section>
+
+  <!-- SHARE: the phone's share sheet, then a message to a friend -->
+  <div id="sheet-veil" class="sheet-veil" hidden></div>
+  <section id="share-sheet" class="share-sheet" hidden aria-label="Share">
+    <div class="ss-grab"></div>
+    <div class="ss-card"><img id="ss-img" alt=""><div><b id="ss-title"></b><span>deezer.com</span></div><button id="ss-close" class="ss-x" aria-label="Close">✕</button></div>
+    <div class="ss-people">
+      <button class="ss-person" data-to="Maya"><span class="ss-face">M</span>Maya</button>
+      <span class="ss-person dim"><span class="ss-face b">L</span>Léo</span>
+      <span class="ss-person dim"><span class="ss-face c">S</span>Sam</span>
+      <span class="ss-person dim"><span class="ss-face d">A</span>Ana</span>
+    </div>
+    <div class="ss-apps">
+      <button id="ss-messages" class="ss-app"><span class="ss-ic green">💬</span>Messages</button>
+      <span class="ss-app dim"><span class="ss-ic mail">✉️</span>Mail</span>
+      <span class="ss-app dim"><span class="ss-ic">🔗</span>Copy link</span>
+      <span class="ss-app dim"><span class="ss-ic">⋯</span>More</span>
+    </div>
+  </section>
+  <section id="compose" class="compose" hidden aria-label="New message">
+    <header class="cp-head"><button id="cp-cancel" class="cp-link">Cancel</button><b>New Message</b><span></span></header>
+    <p class="cp-to">To: <b>Maya</b></p>
+    <div class="cp-space"></div>
+    <form id="cp-form" class="cp-foot">
+      <div class="cp-box">
+        <div class="cp-preview"><img id="cp-img" alt=""><div><b id="cp-title"></b><span>deezer.com</span></div></div>
+        <input id="cp-input" maxlength="200" placeholder="iMessage" autocomplete="off" aria-label="Message">
+      </div>
+      <button class="cp-send" aria-label="Send">↑</button>
+    </form>
   </section>
 </div>
 

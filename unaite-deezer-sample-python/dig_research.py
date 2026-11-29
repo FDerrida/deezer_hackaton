@@ -33,10 +33,14 @@ Rules:
 - Write in {language}.
 {avoid}
 Output exactly one card per line, nothing else, in this form:
-LENS | HEADLINE (at most five words, no full stop) | TEXT (one or two short sentences, at most 34 words) | IMAGE
+LENS | HEADLINE (at most five words, no full stop) | TEXT (one or two short sentences, at most 34 words) | IMAGE | SAY
 IMAGE is the ONE real person, band, city or place this card is most about, as a plain name. Always fill it.
+SAY is the same card as you would SAY it out loud to a friend: the same facts, nothing added, in two to four very short
+sentences, with contractions and a natural lead-in (vary it: "Okay, so...", "Get this.", "So here's the thing.").
+In SAY only, write numbers as words. In TEXT and HEADLINE keep digits (2020, 39 days). Never translate or change names
+of artists, songs, albums or groups, in any field.
 Example line:
-SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille"""
+SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before."""
 
 
 def research(client, model, subject, language='English', count=6, avoid=()):
@@ -72,7 +76,9 @@ def research(client, model, subject, language='English', count=6, avoid=()):
         clean = re.sub(r'\s*\[\d+(?:,\s*\d+)*\]', '', parts[2]).strip()
         found.sort(key=weak)                     # the press and encyclopedias first, video and lyrics pages last
         image = parts[3] if len(parts) > 3 and 1 < len(parts[3]) <= 60 else ''
-        cards.append({'lens': parts[0].upper(), 'headline': parts[1].rstrip('.'), 'text': clean, 'sources': found[:3], 'image': image})
+        say = re.sub(r'\s*\[\d+(?:,\s*\d+)*\]', '', parts[4]).strip() if len(parts) > 4 and len(parts[4]) > 20 else ''
+        cards.append({'lens': parts[0].upper(), 'headline': parts[1].rstrip('.'), 'text': clean, 'sources': found[:3],
+                      'image': image, 'say': say})
     del raw
     known = [s for s in sources if s]
     if cards and known and not any(card['sources'] for card in cards):

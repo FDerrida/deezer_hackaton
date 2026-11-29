@@ -2,8 +2,8 @@
 // The pitch, beat by beat: what to say on the left, the live app in a phone frame on the right.
 const $ = id => document.getElementById(id);
 const BEATS = [
-  { at: '0:00', name: 'Cold open', title: 'You have heard this song a hundred times.', demo: true,
-    say: 'You have heard this song a hundred times. Here is something you did not know about it.',
+  { at: '0:00', name: 'Cold open', title: 'Everyone here knows this song. Nobody here knows this.', demo: true,
+    say: 'Everyone in this room knows this song. Nobody in this room knows this.',
     act: 'The song is already playing when you start. Say the line, tap Dig on the cover, and let the jury read the first card. Do not read it for them.',
     note: 'No hello, no team name yet (it comes in the next beat). Five seconds of music before you speak. The first card must be true and checked.' },
   { at: '0:30', name: 'Belief', title: 'Music is art. Art is culture.',
@@ -43,7 +43,7 @@ const BEATS = [
     act: '', note: 'Also ready. Different from an AI DJ: you can ask it, it plays the proof, and you can share the story. Cost: one short text per card. Artists: they gain a place to tell their story; nothing is said in their name. Privacy: your questions are shared only if you choose.' },
 ];
 const BEATS_FR = [
-  ['Ouverture', 'Tu as entendu ce titre cent fois.', 'Tu as entendu ce titre cent fois. Voici ce que tu ne savais pas.'],
+  ['Ouverture', 'Tout le monde ici connaît ce titre. Personne ne connaît ça.', 'Tout le monde dans cette salle connaît ce titre. Personne dans cette salle ne connaît ça.'],
   ['Conviction', 'La musique est un art. L’art, c’est la culture.', 'La musique est un art. L’art, c’est la culture. Mais on l’écoute comme on boit de l’eau : ça passe, et on n’apprend rien. Nous sommes Flowzy, et nous avons créé Dig pour profiter d’un titre et entrer dans son univers en même temps.'],
   ['Swipe', 'L’histoire continue. La musique suit.', 'Je glisse, comme sur un reel. Chaque carte est un morceau de l’histoire, écrit pour ce titre, maintenant. Et quand l’histoire change d’artiste, la musique change avec elle.'],
   ['Voix', 'Et je peux demander. À voix haute.', 'Quand je suis curieux, je demande. Mon guide répond avec sa voix, et je peux l’interrompre, comme une personne.'],
@@ -191,7 +191,7 @@ function renderChat() {
   const song = card.song ? `${card.song.title} · ${card.song.artist}` : (card.artist || headline);
   const text = tag('div'); text.append(tag('b', song), tag('span', SAY.stories(count)), tag('small', 'deezer.com'));
   preview.append(art, text); preview.onclick = () => openDeezer(true);
-  message.append(tag('span', SAY.know(card.artist || headline)), link, preview); body.append(message);
+  message.append(tag('span', sharedDig.text || SAY.know(card.artist || headline)), link, preview); body.append(message);
   renderTyped();
 }
 function renderTyped() { // the friend's own messages: blue, on the right, with "Delivered" under the last one
@@ -207,16 +207,23 @@ $('chat-form').onsubmit = event => {
   $('chat-body').querySelector('.chat-empty')?.remove(); renderTyped();
 };
 $('chat-back').onclick = () => friendScreen('home');
-async function friendReceives(card, count) {
-  const run = ++shareRun; sharedDig = { card, count };
-  if ($('phone2').hidden) friendPhone(true);
-  if (!$('chat').hidden) { renderChat(); return; }           // the chat is already open: the message simply arrives
+function showTyping() { // "…" in the friend's chat while the message is being written
+  if ($('phone2').hidden || $('chat').hidden || $('chat-body').querySelector('.typing')) return;
+  const dots = tag('p', '• • •', 'bubble typing'); $('chat-body').append(dots); $('chat-body').scrollTop = $('chat-body').scrollHeight;
+  setTimeout(() => dots.remove(), 2600);
+}
+async function friendReceives(card, count, text) {
+  const run = ++shareRun; sharedDig = { card, count, text: text || '' };
+  $('f-badge').hidden = false;
+  if ($('phone2').hidden) return;                              // phone closed: the message waits in Messages
+  if (!$('chat').hidden) { showTyping(); await wait(1100); if (run === shareRun) renderChat(); return; } // chat open: typing, then the message
   await wait(900); if (run !== shareRun) return;
-  $('f-badge').hidden = false; $('f-note-text').textContent = SAY.know(card.artist || card.title); $('f-note').hidden = false; // a notification, on any screen
+  $('f-note-text').textContent = text || SAY.know(card.artist || card.title); $('f-note').hidden = false; // a notification, on any screen
 }
 window.addEventListener('message', event => {
+  if (event.origin === location.origin && event.source === $('app').contentWindow && event.data?.type === 'dig-typing') { showTyping(); return; }
   if (event.origin !== location.origin || event.source !== $('app').contentWindow || event.data?.type !== 'dig-share' || !event.data.card) return;
-  friendReceives(event.data.card, event.data.count || 1);
+  friendReceives(event.data.card, event.data.count || 1, event.data.text);
 });
 $('f-note').onclick = () => friendScreen('chat');
 $('f-chat').onclick = () => friendScreen('chat');
@@ -368,7 +375,7 @@ const ACT = {
   share() { // sharing is done at the end: close the dig, then share from the recap
     if (appView() === 'story') tap('#end', 'story');
     const run = dirRun;
-    until(() => appView() === 'recap', 6000).then(async ok => { if (!ok || !directing || run !== dirRun) return; await wait(900); tap('#share', 'recap'); });
+    until(() => appView() === 'recap', 6000).then(async ok => { if (!ok || !directing || run !== dirRun) return; await wait(900); call('quickShare'); });
     return true;
   },
   openMessage() { if ($('phone2').hidden) return false; friendScreen('chat'); return true; },

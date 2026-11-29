@@ -73,7 +73,9 @@ function show(next) {
   view = next;
   for (const section of document.querySelectorAll('.view')) section.hidden = section.id !== 'v-' + next;
   const inStory = next === 'story';
-  $('end').hidden = !inStory; $('sound').hidden = !inStory; $('now').hidden = !dig.cards.length || next === 'start' || next === 'guide';
+  if (next !== 'start' && asking) stopAsking();
+  if (next !== 'guide') { clearTimeout(guideTimer); guideScrolled = false; guideFocus = null; }
+  $('end').hidden = !(inStory || next === 'recap'); $('share-top').hidden = next !== 'recap'; if (next !== 'recap') closeShare(); $('sound').hidden = !inStory; $('now').hidden = !dig.cards.length || next === 'start' || next === 'guide';
   if (next === 'home') { stopVoice(); renderWelcome(); }
   $('trail').textContent = inStory && dig.cards.length ? `Your dig · stop ${dig.at + 1}` : '';
   if (next === 'guide') setPhoto('');
@@ -270,10 +272,10 @@ async function speak(text, voiceId) {
   const run = voiceRun; audioReady();
   if (engine && micOn && !voiceId) { // streamed voice; the listener can interrupt just by talking
     finishVoice = () => {}; duck(true);
-    const ready = engine.openSpeech();
+    engine.voiceId = voiceFor(guideKey); const ready = engine.openSpeech();
     engine.bargeIn(text, () => { if (engine) engine.stopSpeaking(); $('hear').textContent = 'Go on…'; });
     $('hear').textContent = 'Your guide is speaking. Just talk to interrupt.';
-    try { await engine.speak(text, ready); } catch { /* the text is on screen */ }
+    try { engine.voiceId = voiceFor(guideKey); await engine.speak(withPauses(text), ready); } catch { /* the text is on screen */ }
     if (run !== voiceRun) return;
     finishVoice = null; duck(false);
     if (engine) { if (engine.mode === 'bargein') engine.mute(micMuted); if (!engine.words.length) $('hear').textContent = 'Listening… just talk.'; }
@@ -281,7 +283,7 @@ async function speak(text, voiceId) {
   }
   try {
     const reply = await originalFetch('/api/voice/speak', { method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf }, body: JSON.stringify(voiceId ? { text, voiceId } : { text }) });
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf }, body: JSON.stringify({ text: withPauses(text), voiceId: voiceId || voiceFor(guideKey) }) });
     if (!reply.ok) throw new Error('voice_failed');
     const buffer = await actx.decodeAudioData(await reply.arrayBuffer());
     if (run !== voiceRun) return;
@@ -483,7 +485,7 @@ async function research(song, avoid) {
   const data = await post('/api/dig/research', { subject: subjectFor(song), language: LANG, avoid: (avoid || []).slice(-20).map(h => String(h).slice(0, 110)) });
   const gallery = await artistGallery(song.artist), used = dig.cards.filter(c => c.artist === song.artist).length;
   const portrait = gallery[0] || song.photo || song.cover || '';
-  const cards = (data.cards || []).map((c, i) => ({ text: c.text, spoken: c.text, headline: c.headline, title: song.title, artist: song.artist,
+  const cards = (data.cards || []).map((c, i) => ({ text: c.text, spoken: c.say || c.text, headline: c.headline, title: song.title, artist: song.artist,
     photo: portrait, reason: '', asked: '', song, end: false, credit: '', crop: (used + i) % 4, about: c.image || '',
     lens: LENS_NAME[c.lens] || 'The song', sources: c.sources || [] }));
   // Pictures are looked up afterwards, so the cards never wait for them. A card shows its own picture when it arrives.
@@ -603,6 +605,25 @@ function step(by) {
   waiting = true; setBusy(true, 'Digging deeper…'); ensureAhead();
 }
 $('talk').onclick = () => setTalk(!talk);
+// Start page: say where to dig instead of typing it. The microphone listens for one sentence, then the dig starts.
+let asking = null;
+function stopAsking() {
+  const e = asking; asking = null; $('own-mic').classList.remove('on'); $('own-input').placeholder = LANG === 'fr' ? french('Ask anything…') : 'Ask anything…';
+  if (!e) return;
+  e.running = false; try { e.clearWords(); } catch { /* nothing queued */ } try { if (e.stt) e.stt.close(); } catch { /* closed */ }
+  if (e.stream) e.stream.getTracks().forEach(track => track.stop());
+}
+$('own-mic').onclick = async () => {
+  if (asking) { stopAsking(); return; }
+  if (!window.VoiceEngine || !navigator.mediaDevices) { note('Voice is not available here. Type it instead.'); return; }
+  audioReady();
+  const e = new VoiceEngine({ post: enginePost,
+    onPartial: text => { $('own-input').value = text; },
+    onUtterance: text => { stopAsking(); $('own-input').value = text; if (text.trim().length > 1) { $('own-input').value = ''; startDig(text.trim()); } },
+    onError: () => { stopAsking(); note('The microphone connection dropped. Type it instead.'); } });
+  e.ctx = actx; asking = e; $('own-mic').classList.add('on'); $('own-input').value = ''; $('own-input').placeholder = LANG === 'fr' ? 'Je t’écoute…' : 'Listening…';
+  try { await e.start(LANG); } catch { stopAsking(); note('Microphone not available. Type it instead.'); }
+};
 // In talk mode the listener can mute the microphone: the guide keeps speaking, but stops listening.
 let micMuted = false;
 function setMicMuted(on) {
@@ -719,12 +740,12 @@ function sharedGo(to) {
 }
 let sharedFrom = 'recap';
 // On the pitch page, sharing sends the dig to the friend's phone beside this one.
-function sendToFriend() {
+function sendToFriend(text) {
   const cards = dig.cards.slice(0, seen + 1).map(c => ({ sources: (c.sources || []).slice(0, 1), lens: c.lens || '', reaction: c.reaction || '', headline: c.headline, title: c.title, artist: c.artist, text: c.text, photo: c.photo,
     song: c.song && { id: c.song.id, title: c.song.title, artist: c.song.artist, cover: c.song.cover, preview: c.song.preview || '' } }));
   try { localStorage.setItem('dig-shared', JSON.stringify(cards)); } catch { return false; }
-  window.parent.postMessage({ type: 'dig-share', card: cards[Math.min(dig.at, cards.length - 1)], count: cards.length }, location.origin);
-  note('Sent to your friend ✓'); return true;
+  window.parent.postMessage({ type: 'dig-share', card: cards[0], count: cards.length, text: text || '' }, location.origin);
+  note('Delivered ✓'); return true;
 }
 function openFromFriend() { // the friend tapped the card in their chat: Deezer opens, then the shared dig
   let cards = []; try { cards = JSON.parse(localStorage.getItem('dig-shared') || '[]'); } catch { /* nothing shared */ }
@@ -744,8 +765,35 @@ $('sh-audio').onclick = async () => { // the whole dig in a few sentences, in th
   summaryOn = false; $('sh-audio').textContent = '▶ Hear the summary';
 };
 $('sh-further').onclick = () => { const song = dig.cards[sharedAt]?.song; shared = false; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
-$('end').onclick = finish;
-$('share').onclick = () => { if (EMBEDDED && sendToFriend()) return; sharedFrom = 'recap'; openShared(); };
+$('end').onclick = () => { if (view === 'recap') { stopMusic(); show('home'); } else finish(); };
+// The back arrow goes one step back: from the recap or the guide page to the dig start page, from there to Deezer.
+$('home-link').addEventListener('click', event => { if (view === 'recap' || view === 'guide') { event.stopPropagation(); stopVoice(); show('start'); } }, true);
+
+// ---- sharing, as on a phone: the share sheet, then a message to a friend ----
+function shareCard() { return dig.cards[0] || null; }
+function closeShare() { for (const id of ['sheet-veil', 'share-sheet', 'compose']) $(id).hidden = true; }
+function openShareSheet() {
+  const card = shareCard(); if (!card) return;
+  for (const [img, title] of [['ss-img', 'ss-title'], ['cp-img', 'cp-title']]) { if (card.photo) $(img).src = card.photo; $(title).textContent = card.song ? `${card.song.title} · ${card.song.artist}` : card.title; }
+  $('sheet-veil').hidden = false; $('share-sheet').hidden = false; $('compose').hidden = true;
+}
+function openCompose() { $('share-sheet').hidden = true; $('compose').hidden = false; $('cp-input').value = ''; setTimeout(() => $('cp-input').focus({ preventScroll: true }), 80); }
+function deliver(text) { // sends the dig; on the pitch page it arrives on the friend's phone
+  closeShare();
+  if (EMBEDDED) { sendToFriend(text); return; }
+  note('Delivered ✓');
+}
+function quickShare() { openShareSheet(); setTimeout(openCompose, 900); setTimeout(() => deliver(''), 2300); } // used by the pitch sequence
+$('share-top').onclick = openShareSheet;
+$('ss-close').onclick = closeShare; $('sheet-veil').onclick = closeShare; $('cp-cancel').onclick = closeShare;
+$('ss-messages').onclick = openCompose;
+for (const person of document.querySelectorAll('.ss-person[data-to]')) person.onclick = openCompose;
+let typingSent = 0;
+$('cp-input').oninput = () => { // the friend sees "typing…" while the message is written
+  if (EMBEDDED && performance.now() - typingSent > 1200) { typingSent = performance.now(); window.parent.postMessage({ type: 'dig-typing' }, location.origin); }
+};
+$('cp-form').onsubmit = event => { event.preventDefault(); deliver($('cp-input').value.trim()); };
+$('share').onclick = openShareSheet;
 $('share-now').onclick = () => { if (busy || !dig.cards.length) return; if (EMBEDDED && sendToFriend()) return; sharedFrom = 'story'; openShared(); };
 $('further').onclick = () => { const song = dig.cards[dig.at]?.song; shared = false; startDig(song ? `${song.title} by ${song.artist}` : dig.start, false, song || undefined); };
 $('save').onclick = async () => {
@@ -770,7 +818,7 @@ function renderWelcome() {
     if (id) { // a plain Deezer list row: cover, title, artist
       const cover = el('img'); cover.alt = ''; if (last.song.cover) cover.src = last.song.cover;
       else artistPhoto(last.song.artist).then(src => { if (src) cover.src = src; }).catch(() => {});
-      const text = el('span', 'hr-text'); text.append(el('b', '', last.song.title), el('span', '', `${last.song.artist} · your dig stopped here`));
+      const text = el('span', 'hr-text'); text.append(el('b', '', last.song.title), el('span', '', `${last.song.artist} · you stopped here`));
       button.replaceChildren(cover, text, el('i', '', 'Continue'));
       if (id === 'home-resume') $('home-resume-title').hidden = false;
     } else
@@ -780,7 +828,7 @@ function renderWelcome() {
 }
 // ---- start page: five doors into the listener's music. Artists, scenes and eras, each with a one-line teaser. ----
 let doorArtists = [], storiesAsked = false;
-const DOORS_SAVED = 'dig-doors-v2-' + LANG;
+const DOORS_SAVED = 'dig-doors-v3-' + LANG;
 function renderDoors(cards) {
   const doors = $('doors'); doors.replaceChildren();
   for (const card of cards) {
@@ -817,6 +865,7 @@ Answer on ONE single line, with six parts separated by " ;; " (no line breaks).
 Part 1: SUMMARY | one sentence of at most 14 words describing my taste, speaking to me as "you".
 Parts 2 to 6: five doors into my music, a mix of 2 ARTIST, 2 SCENE and 1 ERA, each written as TYPE | TITLE | WHO | TEASER
 TYPE is ARTIST, SCENE or ERA. TITLE is at most 4 words (an artist name, or a scene or era such as a city and a period). WHO is one artist from my list, spelled exactly, that belongs to it. TEASER is one intriguing sentence of at most 14 words.
+For a SCENE or an ERA, the TEASER is about the scene or the era itself, and names any artist it mentions: never "he", "his" or "she" without a name.
 Every TEASER must be true and publicly documented. No invented events, quotes, lawsuits or dates. If unsure, stay general.${LANG === 'fr' ? '\nWrite the SUMMARY, every TITLE and every TEASER in French. Keep the words SUMMARY, ARTIST, SCENE and ERA in English.' : ''}`;
   try {
     // Asked as a message, not as notes: the server tells the guide that notes are "not instructions".
@@ -930,6 +979,13 @@ const SAMPLES_FR = {
   music_dj: 'Tu aimes celui-là ? Attends le suivant. Même énergie !',
   music_journalist: 'Chaque chanson a une raison d’exister. Je te la raconte.',
 };
+// The voices that sounded most human when we compared them: two per language, shared between the guides.
+const VOICES = { en: ['Bla6SbVMczYnOhfK', 'So1JQqkLvBzUhTIP'], fr: ['0fvH6XAKvA748v2v', 'F7Iib4MAyHIRed0x'] }; // Marlowe, Lydia · Tiphaine, Armand
+const VOICE_NAMES = { Bla6SbVMczYnOhfK: 'Marlowe', So1JQqkLvBzUhTIP: 'Lydia', '0fvH6XAKvA748v2v': 'Tiphaine', F7Iib4MAyHIRed0x: 'Armand' };
+const voiceFor = key => VOICES[LANG][/professor|journalist/.test(key || '') ? 1 : 0];
+let guideKey = '';
+// Speech sounds human when it breathes: a short pause after each sentence.
+const withPauses = text => String(text || '').replace(/([.!?…])\s+(?=\S)/g, '$1 <break time="0.25s" /> ');
 const sampleFor = (key, p) => (LANG === 'fr' && SAMPLES_FR[key]) || (LANG === 'fr' && 'Choisis-moi, je te raconte l’histoire à ma façon.') || SAMPLES[key] || 'Pick me, and I’ll tell you the story my way.';
 let sampling = null;
 async function loadPersonas() {
@@ -940,21 +996,45 @@ async function loadPersonas() {
       const card = el('article', 'persona tone' + (index % 4)); card.setAttribute('aria-pressed', String(key === data.selected));
       const line = sampleFor(key, p), hear = el('button', 'hear-voice', '▶ Hear the voice'), choose = el('button', 'choose', key === data.selected ? '✓ Your guide' : 'Choose');
       const buttons = el('div', 'persona-row'); buttons.append(hear, choose);
-      card.append(el('small', '', (p.voices?.[LANG] || p.voices?.en) ? 'Voice: ' + (p.voices[LANG] || p.voices.en) : 'Guide'), el('b', '', p.name || key), el('q', '', line), el('span', '', p.ideal_for || p.role || ''), buttons);
+      card.append(el('small', '', 'Voice: ' + VOICE_NAMES[voiceFor(key)]), el('b', '', p.name || key), el('q', '', line), el('span', '', p.ideal_for || p.role || ''), buttons);
       hear.onclick = async () => {
         if (sampling === hear) { stopVoice(); return; } // tap again to stop
         if (sampling) sampling.textContent = '▶ Hear the voice';
         sampling = hear; hear.textContent = '■ Stop'; audioReady();
-        await speak(line, p.voiceIds?.[LANG] || p.voiceIds?.en || '');
+        await speak(line, voiceFor(key));
         if (sampling === hear) { sampling = null; hear.textContent = '▶ Hear the voice'; }
       };
       choose.onclick = async () => { stopVoice(); try { await post('/api/persona', { persona: key }); await loadPersonas(); show('start'); } catch { note('Could not change the guide.'); } };
       list.append(card);
-      if (key === data.selected) { dig.guide = p.name || key; $('guide-name').textContent = dig.guide; }
+      if (key === data.selected) { dig.guide = p.name || key; guideKey = key; $('guide-name').textContent = dig.guide; }
     }
   } catch { $('guide-name').textContent = 'default'; }
+  guideFocus = null; if (view === 'guide') shapeGuides();
 }
-$('guide-open').onclick = () => show('guide');
+$('guide-open').onclick = () => { audioReady(); show('guide'); setTimeout(() => { // open on the current guide, centred
+  const mine = $('personas').querySelector('[aria-pressed="true"]'); if (mine) mine.scrollIntoView({ inline: 'center', block: 'nearest' });
+  shapeGuides(); }, 60); };
+// Guide carousel: cards compress and turn away as they leave the centre, and the one that stays in the middle
+// for two seconds introduces itself in its own voice.
+let guideFocus = null, guideTimer = 0, guideFrame = 0, guideScrolled = false;
+function shapeGuides() {
+  const row = $('personas'), cards = [...row.querySelectorAll('.persona')]; if (!cards.length) return;
+  const box = row.getBoundingClientRect(), mid = box.left + box.width / 2;
+  let best = null, gap = Infinity;
+  for (const card of cards) {
+    const r = card.getBoundingClientRect(), d = (r.left + r.width / 2 - mid) / r.width, a = Math.min(1.4, Math.abs(d)); // 0 in the centre, 1 one card away
+    card.style.transform = `perspective(900px) translateX(${-d * 18}px) rotateY(${-d * 26}deg) scale(${1 - a * .16}, ${1 - a * .1})`;
+    card.style.opacity = String(1 - a * .5); card.style.zIndex = String(10 - Math.round(a * 5));
+    if (Math.abs(d) < gap) { gap = Math.abs(d); best = card; }
+  }
+  if (best === guideFocus) return;
+  for (const card of cards) card.classList.toggle('on', card === best);
+  guideFocus = best; clearTimeout(guideTimer); if (sampling) stopVoice();
+  if (guideScrolled) guideTimer = setTimeout(() => { // it stayed in the middle: let it speak
+    if (view === 'guide' && guideFocus === best && !sampling) best.querySelector('.hear-voice')?.click();
+  }, 2000);
+}
+$('personas').addEventListener('scroll', () => { guideScrolled = true; cancelAnimationFrame(guideFrame); guideFrame = requestAnimationFrame(shapeGuides); }, { passive: true });
 $('custom').addEventListener('submit', async event => {
   event.preventDefault(); const description = $('custom-input').value.trim(); if (description.length < 3) return;
   const button = $('custom').querySelector('button'), hint = $('custom-hint');
@@ -978,7 +1058,7 @@ const FR = {
   'Digging…': 'On creuse…', 'Digging deeper…': 'On creuse plus loin…', 'Following the music…': 'On suit la musique…', 'Asking your guide…': 'On demande à ton guide…',
   'Your guide is not answering': 'Ton guide ne répond pas', 'Listening… just talk.': 'J’écoute… parle.', 'Starting the microphone…': 'Activation du micro…',
   'Your guide is speaking. Just talk to interrupt.': 'Ton guide parle. Parle pour l’interrompre.', 'Go on…': 'Vas-y…', 'Mute mic': 'Couper le micro', 'Unmute mic': 'Réactiver le micro', 'Microphone muted. Type, or unmute to talk.': 'Micro coupé. Écris, ou réactive-le pour parler.', 'Ask': 'Demander',
-  'Sent to your friend ✓': 'Envoyé à ton ami ✓', 'A dig from a friend': 'Un dig envoyé par un ami', 'Dig further from here': 'Creuser à partir d’ici',
+  'Sent to your friend ✓': 'Envoyé à ton ami ✓', 'Delivered ✓': 'Distribué ✓', 'Cancel': 'Annuler', 'New Message': 'Nouveau message', 'To:': 'À :', 'Copy link': 'Copier le lien', 'More': 'Plus', 'A dig from a friend': 'Un dig envoyé par un ami', 'Dig further from here': 'Creuser à partir d’ici',
   'Made with DeezerDig · Don’t just listen. Dig.': 'Fait avec DeezerDig · N’écoute pas seulement. Creuse.', '▶ Hear the summary': '▶ Écouter le résumé', '■ Stop': '■ Arrêter',
   'Your dig': 'Ton dig', 'Your dig playlist': 'Ta playlist de dig', 'See what a friend receives': 'Voir ce que reçoit un ami', 'Save as Deezer playlist': 'Enregistrer en playlist Deezer', 'Start another dig': 'Nouveau dig', 'Back to Deezer': 'Retour à Deezer',
   'I looked at your music': 'J’ai regardé ta musique', 'Where do we': 'Par où on', 'start digging?': 'commence ?', 'Dig from here →': 'Creuser ici →', 'From your favourites': 'Dans tes favoris',
@@ -987,11 +1067,11 @@ const FR = {
   'Don’t just listen.': 'N’écoute pas seulement.', 'Dig.': 'Creuse.', 'Connect Deezer': 'Connecter Deezer',
   'The AI service has reached its usage limit and is not answering. Try again later.': 'Le service d’IA a atteint sa limite et ne répond pas. Réessaie plus tard.',
   'The guide could not start.': 'Le guide n’a pas pu démarrer.', 'No audio for this song, but the story goes on.': 'Pas de son pour ce titre, mais l’histoire continue.',
-  'Playback is not available for this track.': 'Lecture indisponible pour ce titre.', 'Or ask anything: a city, a year, a sound…': 'Ou demande ce que tu veux : une ville, une année, un son…',
-  'Or describe your own…': 'Ou décris le tien…', 'Ask your guide anything…': 'Demande ce que tu veux à ton guide…', 'Artists, tracks, podcasts…': 'Artistes, titres, podcasts…',
+  'Playback is not available for this track.': 'Lecture indisponible pour ce titre.', 'Ask anything…': 'Pose ta question…',
+  'Or describe your own…': 'Décris le tien…', 'Ask your guide anything…': 'Demande ce que tu veux à ton guide…', 'Artists, tracks, podcasts…': 'Artistes, titres, podcasts…',
 };
 const FR_RULES = [
-  [/^Because you listen to (.+)$/, 'Parce que tu écoutes $1'], [/^(The song|The scene|The era|The sound|The look|The ripple|In their words) · (.+)$/, (m, lens, rest) => `${FR[lens]} · ${rest}`], [/^(.+) · your dig stopped here$/, '$1 · ton dig s’est arrêté ici'], [/^Voice: (.+)$/, 'Voix : $1'],
+  [/^Because you listen to (.+)$/, 'Parce que tu écoutes $1'], [/^(The song|The scene|The era|The sound|The look|The ripple|In their words) · (.+)$/, (m, lens, rest) => `${FR[lens]} · ${rest}`], [/^(.+) · you stopped here$/, '$1 · tu t’es arrêté ici'], [/^Voice: (.+)$/, 'Voix : $1'],
   [/^Your dig · stop (\d+)$/, 'Ton dig · étape $1'], [/^You asked · (.+)$/, 'Ta question · $1'], [/^Digging (.+)$/, 'On creuse $1'],
   [/^(\d+) songs? · (\d+) stops? · with (.+)$/, '$1 titre(s) · $2 étape(s) · avec $3'],
 ];

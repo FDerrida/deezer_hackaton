@@ -626,3 +626,84 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .react { top: auto; bottom: 176px; right: 12px; }
 .story.talking .react { bottom: 250px; }
 .covers { flex-wrap: wrap; gap: 8px; }
+
+/* ===== recap: the journey line under the label, two actions, share and ✕ at the top right ===== */
+.app:has(#v-recap:not([hidden])) #now { display: none; }
+.share-x { margin-left: auto; font-size: 18px; } .share-x + .end-x { margin-left: 0; }
+.trail-row { display: flex; flex-wrap: nowrap; gap: 0; overflow-x: auto; padding: 8px 0 4px; margin: -2px 0 2px; scrollbar-width: none; }
+.trail-row::-webkit-scrollbar { display: none; }
+.trail-row span, .trail-row span + span { position: relative; flex: 1 0 auto; min-width: 62px; margin: 0; padding: 20px 6px 0; border: 0; border-radius: 0; background: none; text-align: center; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #e9defa; animation: stop-in .5s ease both; }
+.trail-row span::before, .trail-row span + span::before { content: ""; position: absolute; top: 2px; left: 50%; width: 11px; height: 11px; margin: 0 0 0 -5.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px #a238ff59, 0 0 16px #a238ff; opacity: 1; }
+.trail-row span::after { content: ""; position: absolute; top: 6.5px; left: calc(50% + 10px); width: calc(100% - 20px); height: 2px; border-radius: 2px; background: linear-gradient(90deg, #a238ff, #7aefec); }
+.trail-row span:last-child::after { content: none; }
+.trail-row span:nth-child(2) { animation-delay: .12s; } .trail-row span:nth-child(3) { animation-delay: .24s; } .trail-row span:nth-child(4) { animation-delay: .36s; } .trail-row span:nth-child(5) { animation-delay: .48s; } .trail-row span:nth-child(6) { animation-delay: .6s; }
+@keyframes stop-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* ===== the phone's share sheet and the message screen ===== */
+.sheet-veil { position: absolute; inset: 0; z-index: 30; background: #0008; }
+.sheet-veil[hidden], .share-sheet[hidden], .compose[hidden] { display: none; }
+.share-sheet { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; padding: 8px 14px max(26px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: #f2f2f7; color: #000; font-family: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; animation: sheet-up .35s cubic-bezier(.2, .9, .2, 1) both; }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+.ss-grab { width: 38px; height: 5px; border-radius: 99px; background: #c7c7cc; margin: 0 auto 12px; }
+.ss-card { display: flex; align-items: center; gap: 12px; padding: 4px 2px 14px; border-bottom: 1px solid #0000001f; }
+.ss-card img, .cp-preview img { width: 44px; height: 44px; border-radius: 9px; object-fit: cover; background: #ddd; flex: none; }
+.ss-card div, .cp-preview div { flex: 1; min-width: 0; display: grid; } .ss-card b, .cp-preview b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ss-card span, .cp-preview span { font-size: 12.5px; color: #8e8e93; }
+.ss-x { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #e3e3e8; color: #6b6b70; font-size: 13px; }
+.ss-people, .ss-apps { display: flex; gap: 6px; padding: 14px 0; } .ss-people { border-bottom: 1px solid #0000001f; }
+.ss-person, .ss-app { flex: 1; display: grid; justify-items: center; gap: 6px; border: 0; background: none; font: 400 11.5px -apple-system, Inter, sans-serif; color: #000; padding: 0; cursor: pointer; }
+.ss-person.dim, .ss-app.dim { opacity: .55; cursor: default; }
+.ss-face { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, #b5b8c4, #868a99); color: #fff; font-size: 22px; font-weight: 600; }
+.ss-face.b { background: linear-gradient(180deg, #ffc27a, #f08a3c); } .ss-face.c { background: linear-gradient(180deg, #8fd3ff, #3c8df0); } .ss-face.d { background: linear-gradient(180deg, #c7a6ff, #8a52e8); }
+.ss-ic { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: #fff; font-size: 26px; box-shadow: 0 1px 2px #0002; }
+.ss-ic.green { background: #2bd35f; }
+.compose { position: absolute; inset: 0; z-index: 32; display: flex; flex-direction: column; background: #fff; color: #000; font-family: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; animation: sheet-up .35s cubic-bezier(.2, .9, .2, 1) both; }
+.cp-head { display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; padding: max(50px, calc(env(safe-area-inset-top) + 8px)) 12px 10px; background: #f6f6f6; border-bottom: 1px solid #0000001f; text-align: center; font-size: 16px; }
+.cp-link { border: 0; background: none; color: #0a84ff; font-size: 16px; text-align: left; padding: 0; }
+.cp-to { margin: 0; padding: 10px 14px; border-bottom: 1px solid #0000001f; color: #8e8e93; font-size: 15px; } .cp-to b { color: #0a84ff; font-weight: 400; background: #0a84ff1f; border-radius: 99px; padding: 2px 9px; }
+.cp-space { flex: 1; }
+.cp-foot { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px max(26px, env(safe-area-inset-bottom)); }
+.cp-box { flex: 1; min-width: 0; border: 1px solid #c7c7cc; border-radius: 18px; padding: 8px; display: grid; gap: 6px; }
+.cp-preview { display: flex; align-items: center; gap: 10px; background: #e9e9eb; border-radius: 12px; padding: 7px; }
+.cp-box input { border: 0; outline: none; font: 400 16px -apple-system, Inter, sans-serif; padding: 2px 6px; min-width: 0; background: none; color: #000; }
+.cp-send { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #0a84ff; color: #fff; font-size: 18px; font-weight: 700; flex: none; margin-bottom: 4px; }
+
+.share-x[hidden] + .end-x { margin-left: auto; }
+
+/* journey line, calmer: starts at the left edge with the text, one quiet line, purple dots */
+.trail-row { padding: 6px 0 2px; }
+.trail-row span, .trail-row span + span { flex: 0 0 auto; min-width: 0; padding: 20px 30px 0 0; text-align: left; color: #ffffffb8; font-size: 10.5px; letter-spacing: .1em; }
+.trail-row span:last-child { padding-right: 0; }
+.trail-row span::before, .trail-row span + span::before { left: 0; top: 3px; width: 9px; height: 9px; margin: 0; background: #b866ff; box-shadow: 0 0 0 3px #a238ff40; }
+.trail-row span::after { top: 7px; left: 16px; width: calc(100% - 22px); height: 1px; background: #ffffff47; }
+.trail-row span:last-child::before { background: #fff; box-shadow: 0 0 0 3px #ffffff40; }
+
+/* start page: a microphone inside the field, to say it instead of typing */
+.start .bar { position: relative; }
+.mic-btn { position: absolute; right: 86px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; border-radius: 50%; background: #ffffff24; font-size: 17px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.mic-btn.on { background: #e5383b; animation: ping 1.6s ease-out infinite; }
+.start .bar input { padding-right: 52px; }
+
+/* guide carousel: cards turn and compress away from the centre; the centred one glows and can speak */
+.personas { perspective: 1000px; padding-top: 14px; padding-bottom: 18px; scroll-padding: 0 13%; }
+.persona { transform-origin: center center; will-change: transform, opacity; transition: box-shadow .3s ease, border-color .3s ease; }
+.persona.on { box-shadow: 0 0 0 2px var(--tone), 0 26px 70px #000c, 0 0 60px color-mix(in srgb, var(--tone) 35%, transparent); }
+.persona:not(.on) .persona-row { opacity: .5; }
+.persona .hear-voice { transition: background .2s ease; }
+.persona.on .hear-voice { background: #ffffff3d; }
+@media (prefers-reduced-motion: reduce) { .persona { transform: none !important; opacity: 1 !important; } }
+
+/* text fields are rounded rectangles, as in the Deezer app, with their buttons to match */
+.bar input, .start .bar input, .guide .bar input, .ask input { border-radius: 10px; }
+.bar .pill, .bar button.pill { border-radius: 10px; }
+.mic-btn { border-radius: 8px; }
+
+/* rounded rectangles across the Dig screens: every field, and the buttons that act on a dig */
+.story .act, .pill, .door i, .persona-row button, .sh-pill, .sh-audio, .swipe, .welcome { border-radius: 10px; }
+.end-x, .share-x, #home-link, .react .react-btn, .react-pop, .react-pop button, .m-digpill, .m-mini, .m-tabs, .m-tabs span, .fp-toggle { border-radius: 99px; }
+.source, .sh-tag { border-radius: 8px; }
+
+/* start page: the field's button is an arrow, and only the centred card carries a worded call to action */
+.go-btn { width: 48px; padding: 0; font-size: 20px; display: grid; place-items: center; }
+.mic-btn { right: 62px; }
+@media (max-width: 760px) { .door:not(.on) i { font-size: 0; padding: 9px 13px; } .door:not(.on) i::after { content: "→"; font-size: 14px; } }
+
+.start .bar { align-items: stretch; } .go-btn { height: auto; min-height: 44px; }
