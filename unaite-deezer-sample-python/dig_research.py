@@ -213,3 +213,51 @@ Bande organisée 2 | Jul | It is the sequel, recorded by the same Marseille coll
     if not parts or not sources:
         return None
     return {'title': parts[0].strip('"“”'), 'artist': parts[1], 'reason': parts[2], 'sources': sources[:3]}
+
+
+# ---- voice control: one spoken sentence -> a list of things to do in the dig session ----
+ACTIONS = ('play', 'queue', 'next_song', 'previous_song', 'next_card', 'previous_card', 'pause', 'resume', 'music_volume',
+           'voice_volume', 'mute_mic', 'repeat', 'react', 'share', 'end', 'ask')
+COMMAND_SCHEMA = {
+    'type': 'object',
+    'properties': {'actions': {'type': 'array', 'maxItems': 6, 'items': {
+        'type': 'object',
+        'properties': {
+            'action': {'type': 'string', 'enum': list(ACTIONS)},
+            'query': {'type': 'string', 'description': 'For play/queue: song title and artist, or artist, or album, as a Deezer search. For ask: the question.'},
+            'value': {'type': 'string', 'description': 'For volumes: "up", "down", "max", "mute" or a percentage like "30". For react: one emoji.'},
+        },
+        'required': ['action'],
+    }}},
+    'required': ['actions'],
+}
+
+
+def interpret(client, model, utterance, context=''):
+    """What the listener wants done, in order. A real question about the music comes back as one `ask` action."""
+    from google.genai import types
+    prompt = f"""A listener is in a voice session inside a music app. They are looking at a story card about a song while it plays.
+{context}
+They said: "{utterance}"
+
+Turn this into the ordered list of actions they want. Actions:
+- play: play something now (query = the exact song and artist if you can tell; resolve "it", "that song", "the one you mentioned",
+  "the first one" from the card text and the songs listed above). - queue: play something after the current song (use it for the
+  second and later songs when they ask for several: "play X then Y" = play X, queue Y).
+- next_song: a different, connected song, when they name none. - previous_song. - next_card / previous_card: move through the story.
+- pause / resume the music. - music_volume / voice_volume: value "up", "down", "max", "mute" or a percentage ("lower the music a
+  bit" = down; "music at thirty percent" = 30; "I can't hear you" = voice_volume up; "the music is too loud" = music_volume down).
+- mute_mic. - repeat: say the current card again. - react: value is one emoji. - share. - end: finish the session.
+- ask: a question or request for information about the music (query = the question). Use ask alone when it is not a command.
+Several actions are fine ("pause and go back" = pause, previous_card). Never invent a song they did not ask for."""
+    response = client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(
+        response_mime_type='application/json', response_json_schema=COMMAND_SCHEMA, max_output_tokens=500))
+    try:
+        data = json.loads(response.text or '{}')
+    except ValueError:
+        return []
+    actions = []
+    for item in (data.get('actions') or [])[:6]:
+        if isinstance(item, dict) and item.get('action') in ACTIONS:
+            actions.append({'action': item['action'], 'query': str(item.get('query') or '')[:160], 'value': str(item.get('value') or '')[:12]})
+    return actions

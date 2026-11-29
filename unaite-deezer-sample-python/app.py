@@ -21,7 +21,7 @@ from culture_guide import JOIN_CUE, MUSIC_CUES, RESUME_CUE, agent_persona, build
 from deezer_catalog import public_transport as deezer_public, resolve as resolve_tracks
 from summary import label as summary_label, load_constraints, load_persona, playlist_from_conversation
 from summary import summarize as summarize_conversation
-from dig_research import research as dig_research, answer as dig_answer, next_song as dig_next_song
+from dig_research import research as dig_research, answer as dig_answer, next_song as dig_next_song, interpret as dig_interpret
 from flask import Response, Flask, g, jsonify, redirect, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -897,6 +897,21 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             return error('invalid_request', 400)
         song = dig_sourced(lambda model: dig_next_song(voice.llm, model, subject.strip(), LANGUAGES[language], avoid=avoid))
         return jsonify(song) if song else error('research_failed', 502)
+
+    @app.post('/api/dig/command')
+    def dig_command():
+        """Turns one spoken sentence into the list of things to do in the dig session (play, queue, volume, ask…)."""
+        if not voice.available:
+            return error('voice_not_configured', 400)
+        body = voice_body('text', 'context') or {}
+        text, context = body.get('text'), body.get('context', '')
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 400 or not isinstance(context, str) or len(context) > 1500:
+            return error('invalid_request', 400)
+        try:
+            return jsonify(actions=dig_interpret(voice.llm, voice.model, text.strip(), context.strip()))
+        except Exception as exc:
+            log.warning('Dig command failed (%s): %s', type(exc).__name__, str(exc)[:160])
+            return error('command_failed', 502)
 
     @app.get('/api/dig/image')
     def dig_image():
