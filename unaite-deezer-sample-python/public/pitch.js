@@ -740,7 +740,7 @@ $('present').onclick = () => setPresent(true); $('present-exit').onclick = () =>
 document.addEventListener('keydown', event => { if (event.target.closest?.('input, [contenteditable=true], [contenteditable=plaintext-only]')) return; if (event.key === 'p') setPresent(!document.body.classList.contains('present')); if (event.key === 'Escape' && document.body.classList.contains('present') && !directing) setPresent(false); });
 applyDeck();
 // A sound wave behind the text-only slides: bars that rise and fall like an equalizer, in Deezer purple.
-{ const wave = $('wave'); for (let i = 0; i < 64; i++) { const bar = document.createElement('i'), mid = 1 - Math.abs(i - 31.5) / 32;
+{ const wave = $('wave'); for (let i = 0; i < 26; i++) { const bar = document.createElement('i'), mid = 1 - Math.abs(i - 12.5) / 13;
     bar.style.height = Math.round(18 + mid * 62 + Math.random() * 20) + '%'; bar.style.animationDuration = (0.9 + Math.random() * 1.5).toFixed(2) + 's'; bar.style.animationDelay = (-Math.random() * 2).toFixed(2) + 's'; wave.append(bar); } }
 applyStage();
 render(); showTime();

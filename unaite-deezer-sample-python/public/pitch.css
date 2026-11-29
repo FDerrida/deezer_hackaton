@@ -343,3 +343,9 @@ body.director .more { display: none; }
 body.solo:not(.director) .wave { opacity: .34; }
 .stage { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; transform: scaleY(.6); } }
+
+/* Deezer-style wave: round white ovals that breathe from their centre, behind the text */
+.wave { inset: 0; height: auto; align-items: center; gap: 1.5vw; padding: 0 5vw; -webkit-mask-image: none; mask-image: none; }
+.wave i { max-width: none; border-radius: 999px; background: #fff; transform-origin: center; max-height: 78vh; }
+@keyframes wave-bar { from { transform: scaleY(.22); } to { transform: scaleY(1); } }
+body.solo:not(.director) .wave { opacity: .09; }
