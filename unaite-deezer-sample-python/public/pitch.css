@@ -366,7 +366,7 @@ body.editing #title .w { animation: none; opacity: 1; filter: none; transform: n
 .orbit { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .6s ease; }
 body.bubbles:not(.director) .orbit { opacity: 1; }
 .orbit img { position: absolute; border-radius: 50%; object-fit: cover; transform: translate(-50%, -50%) scale(0); box-shadow: 0 18px 50px #000a, 0 0 0 3px #ffffff1f; }
-body.bubbles .orbit img { animation: bubble-in .8s cubic-bezier(.16, 1, .3, 1) forwards, bubble-float 6s ease-in-out infinite alternate; }
-@keyframes bubble-in { to { transform: translate(-50%, -50%) scale(1); } }
-@keyframes bubble-float { from { margin-top: -8px; } to { margin-top: 10px; } }
+body.bubbles .orbit img { animation: orbit-in .8s cubic-bezier(.16, 1, .3, 1) forwards, orbit-float 6s ease-in-out infinite alternate; }
+@keyframes orbit-in { to { transform: translate(-50%, -50%) scale(1); } }
+@keyframes orbit-float { from { margin-top: -8px; } to { margin-top: 10px; } }
 body.bubbles:not(.director) .wave { opacity: 0; }
