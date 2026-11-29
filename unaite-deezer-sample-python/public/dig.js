@@ -848,8 +848,8 @@ async function buildPlaylist() {
 function saveMemory() {
   const song = dig.cards[dig.at]?.song;
   try { // facts from this dig are kept for the home page's "Dig fun fact"
-    const old = JSON.parse(localStorage.getItem('dig-facts') || '[]'), fresh = dig.cards.slice(0, seen + 1).filter(c => c.headline && (c.sources || []).length && !c.asked)
-      .map(c => ({ headline: c.headline, text: c.text, artist: c.artist, title: c.title, photo: c.photo, source: c.sources[0], lang: LANG }));
+    const old = JSON.parse(localStorage.getItem('dig-facts') || '[]'), fresh = dig.cards.slice(0, seen + 1).filter(c => c.headline && !c.asked && c.lens !== 'Next stop')
+      .map(c => ({ headline: c.headline, text: c.text, artist: c.artist, title: c.title, photo: c.photo, source: (c.sources || [])[0] || null, lang: LANG }));
     const all = [...fresh, ...old].filter((f, i, list) => list.findIndex(x => x.headline === f.headline) === i).slice(0, 30);
     localStorage.setItem('dig-facts', JSON.stringify(all));
   } catch { /* storage unavailable */ }
@@ -1079,16 +1079,22 @@ async function renderFunFact() {
   try { const kept = JSON.parse(localStorage.getItem('dig-daily-' + LANG) || 'null'); if (kept && kept.day === today) fact = kept.fact; } catch { /* none */ }
   if (!fact) { // today's fact is chosen once: from a past dig if there is one, otherwise searched about something the listener likes
     let facts = []; try { facts = JSON.parse(localStorage.getItem('dig-facts') || '[]').filter(f => f.lang === LANG); } catch { /* none */ }
+    const sourced = facts.filter(f => f.source); if (sourced.length) facts = sourced; // prefer facts that have a source
     if (facts.length) fact = { ...facts[Math.floor(Math.random() * Math.min(facts.length, 12))], from: 'digs' };
-    else if (favourites.length) try {
-      const artist = favourites[Math.floor(Math.random() * Math.min(favourites.length, 5))];
+    else try { // never used Dig: a fact about a favourite artist, or about the featured song when there are no favourites yet
+      const artist = favourites.length ? favourites[Math.floor(Math.random() * Math.min(favourites.length, 5))] : PINNED.artist;
       const a = await post('/api/dig/ask', { subject: `the artist ${artist}`, question: 'What is one surprising, well-documented fact about this artist or one of their best-known songs or albums?', language: LANG });
-      fact = { headline: a.headline, text: a.text, artist, title: '', photo: doorArtists.find(x => same(x.name, artist))?.photo || '', source: (a.sources || [])[0], from: listenerLines ? 'history' : 'likes' };
+      fact = { headline: a.headline, text: a.text, artist, title: '', photo: doorArtists.find(x => same(x.name, artist))?.photo || '', source: (a.sources || [])[0], from: !favourites.length ? 'new' : listenerLines ? 'history' : 'likes' };
     } catch { /* no fact today */ }
     if (fact) try { localStorage.setItem('dig-daily-' + LANG, JSON.stringify({ day: today, fact })); } catch { /* not kept */ }
   }
-  if (!fact) { card.hidden = true; return; }
-  $('ff-why').textContent = fact.from === 'digs' ? 'From your digs' : fact.from === 'history' ? 'From your history' : 'From your likes';
+  if (!fact) { // nothing could be found (no search available): the card still invites a first dig, and is not kept for the day
+    const song = nowPlaying || { title: PINNED.title, artist: PINNED.artist };
+    $('ff-why').textContent = 'New'; $('ff-title').textContent = 'Every song has a story. Tap to dig one.'; $('ff-who').textContent = `${song.artist} · ${song.title}`;
+    const face = doorArtists.find(x => same(x.name, song.artist))?.photo || song.cover || ''; if (face) $('ff-img').src = face; $('ff-img').hidden = !face;
+    card.onclick = () => startDig(`${song.title} by ${song.artist}`); card.hidden = false; return;
+  }
+  $('ff-why').textContent = fact.from === 'digs' ? 'From your digs' : fact.from === 'history' ? 'From your history' : fact.from === 'new' ? 'Start here' : 'From your likes';
   $('ff-title').textContent = fact.headline; $('ff-who').textContent = [fact.artist, fact.title].filter(Boolean).join(' · ');
   if (fact.photo) $('ff-img').src = fact.photo; $('ff-img').hidden = !fact.photo;
   card.onclick = () => startDig(fact.title ? `${fact.title} by ${fact.artist}` : fact.artist); // the story is inside
@@ -1261,7 +1267,7 @@ const FR = {
   'Try again': 'Réessayer', 'ask the guide once more': 'redemande au guide', 'Your guide is finding where to begin…': 'Ton guide cherche par où commencer…',
   'Digging…': 'On creuse…', 'Digging deeper…': 'On creuse plus loin…', 'Following the music…': 'On suit la musique…', 'Asking your guide…': 'On demande à ton guide…',
   'Your guide is not answering': 'Ton guide ne répond pas', 'Listening… just talk.': 'J’écoute… parle.', 'Starting the microphone…': 'Activation du micro…',
-  'Your guide is speaking. Just talk to interrupt.': 'Ton guide parle. Parle pour l’interrompre.', 'Go on…': 'Vas-y…', 'My Flow': 'Mon Flow', 'Love': 'Love', 'Workout': 'Sport', 'Happy': 'Bonne humeur', 'Chill': 'Chill', 'Party': 'Soirée', 'Discovery': 'Découverte', 'Library': 'Bibliothèque', 'Focus': 'Concentration', 'Tune it to your Flow': 'Accorde-le à ton Flow', '· Flow:': '· Flow :', 'Daily Dig': 'Le Dig du jour', 'From your digs': 'Tiré de tes digs', 'From your likes': 'D’après tes favoris', 'From your history': 'D’après ton historique', 'Mute mic': 'Couper le micro', 'Unmute mic': 'Réactiver le micro', 'Microphone muted. Type, or unmute to talk.': 'Micro coupé. Écris, ou réactive-le pour parler.', 'Ask': 'Demander',
+  'Your guide is speaking. Just talk to interrupt.': 'Ton guide parle. Parle pour l’interrompre.', 'Go on…': 'Vas-y…', 'My Flow': 'Mon Flow', 'Love': 'Love', 'Workout': 'Sport', 'Happy': 'Bonne humeur', 'Chill': 'Chill', 'Party': 'Soirée', 'Discovery': 'Découverte', 'Library': 'Bibliothèque', 'Focus': 'Concentration', 'Tune it to your Flow': 'Accorde-le à ton Flow', '· Flow:': '· Flow :', 'Daily Dig': 'Le Dig du jour', 'From your digs': 'Tiré de tes digs', 'From your likes': 'D’après tes favoris', 'From your history': 'D’après ton historique', 'Start here': 'Commence ici', 'Every song has a story. Tap to dig one.': 'Chaque titre a une histoire. Touche pour creuser.', 'Mute mic': 'Couper le micro', 'Unmute mic': 'Réactiver le micro', 'Microphone muted. Type, or unmute to talk.': 'Micro coupé. Écris, ou réactive-le pour parler.', 'Ask': 'Demander',
   'Sent to your friend ✓': 'Envoyé à ton ami ✓', 'Delivered ✓': 'Distribué ✓', 'Cancel': 'Annuler', 'New Message': 'Nouveau message', 'To:': 'À :', 'Copy link': 'Copier le lien', 'More': 'Plus', 'A dig from a friend': 'Un dig envoyé par un ami', 'Dig further from here': 'Creuser à partir d’ici',
   'Made with DeezerDig · Don’t just listen. Dig.': 'Fait avec DeezerDig · N’écoute pas seulement. Creuse.', '▶ Hear the summary': '▶ Écouter le résumé', '■ Stop': '■ Arrêter',
   'Your dig': 'Ton dig', 'Your dig playlist': 'Ta playlist de dig', 'See what a friend receives': 'Voir ce que reçoit un ami', 'Save as Deezer playlist': 'Enregistrer en playlist Deezer', 'Start another dig': 'Nouveau dig', 'Back to Deezer': 'Retour à Deezer',
