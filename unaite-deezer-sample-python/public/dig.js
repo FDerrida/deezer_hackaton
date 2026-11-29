@@ -139,7 +139,7 @@ function setProgress(position, duration) {
 let queueAt = 0;
 clip.addEventListener('timeupdate', () => { if (playback === 'preview') setProgress(clip.currentTime, clip.duration || 30); });
 for (const name of ['playing', 'pause']) clip.addEventListener(name, () => { if (playback === 'preview') setPlaying(!clip.paused); });
-const VOLUME = 0.6, DUCKED = 0.1, TALK_VOLUME = 0.05;
+const VOLUME = 0.6, DUCKED = 0.16, TALK_VOLUME = 0.42; // music: normal, under the guide's voice, and in talk mode between answers
 function loadSdk() {
   if (!session.sdkAvailable || !session.appId) return Promise.reject(new Error('sdk_missing'));
   sdkLoading ||= new Promise((resolve, reject) => {
@@ -178,7 +178,14 @@ async function initPlayer() {
   player = instance; return player;
 }
 let loud = 1; // the listener's own volume setting, changed by voice ("louder", "quieter")
-function volume(level) { const v = soundOn ? Math.max(0, Math.min(1, level * loud)) : 0; if (player) player.setVolume(v); clip.volume = v; }
+// The music never jumps: it glides to its new level, down quickly when someone speaks, back up slowly afterwards.
+let volNow = VOLUME, volTimer = 0;
+function volume(level, ms = 600) {
+  const target = soundOn ? Math.max(0, Math.min(1, level * loud)) : 0, from = volNow, t0 = performance.now();
+  const apply = v => { volNow = v; try { if (player) player.setVolume(v); } catch { /* player not ready */ } clip.volume = v; };
+  clearInterval(volTimer); if (ms <= 0 || Math.abs(target - from) < .01) { apply(target); return; }
+  volTimer = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms), ease = k * k * (3 - 2 * k); apply(from + (target - from) * ease); if (k >= 1) clearInterval(volTimer); }, 40);
+}
 // Spoken commands, in English and French. Short phrases only, so a real question is never mistaken for one.
 const COMMANDS = [
   [/^(next|continue|go on|keep going|suivant|suivante|continue|la suite|ensuite)$/, () => step(1), 'Next card'],
@@ -229,7 +236,7 @@ async function playRequest(words) {
   } catch { if (mine !== epoch) return; setBusy(false); renderCard(dig.at); $('hear').textContent = LANG === 'fr' ? 'Je ne l’ai pas trouvé sur Deezer.' : 'I could not find that on Deezer.'; }
 }
 // ---- full voice control: any sentence is turned into a list of actions by the server, then carried out in order ----
-let voiceGain = 1;
+let voiceGain = .8;
 function setVolume(kind, value) {
   const v = String(value || '').toLowerCase(), pct = parseFloat(v);
   if (kind === 'voice') {
@@ -278,7 +285,7 @@ function command(text) {
   for (const [pattern, run, label] of COMMANDS) { const m = said.match(pattern); if (!m) continue; stopVoice(); run(m); $('hear').textContent = '✓ ' + label; if (engine) engine.mute(micMuted); return true; }
   return false;
 }
-function duck(on) { volume(on ? DUCKED : talk ? TALK_VOLUME : VOLUME); } // in talk mode the music stays low
+function duck(on) { volume(on ? DUCKED : talk ? TALK_VOLUME : VOLUME, on ? 450 : 1600); } // under the voice quickly, back to the front slowly
 function stopMusic() { if (player && playback === 'sdk') player.pause(); clip.pause(); }
 // The 30-second preview of a song: used when the full track cannot be played (no player, or Deezer refuses the stream).
 async function playPreview(song) {
@@ -318,7 +325,7 @@ function audioReady() {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = actx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.72;
     levels = new Uint8Array(analyser.frequencyBinCount);
-    const gain = actx.createGain(); gain.gain.value = 1; analyser.connect(gain); gain.connect(actx.destination); analyser._gain = gain;
+    const gain = actx.createGain(); gain.gain.value = voiceGain; analyser.connect(gain); gain.connect(actx.destination); analyser._gain = gain;
   }
   if (actx.state === 'suspended') actx.resume();
 }
@@ -361,7 +368,7 @@ async function micStart() {
   audioReady();
   const fresh = new VoiceEngine({ post: enginePost,
     onPartial: text => { // words are arriving: quieten the music, and act as soon as they stop
-      latest = text; $('hear').textContent = '“' + text.split(' ').slice(-12).join(' ') + '”'; volume(0.012 / (loud || 1));
+      latest = text; $('hear').textContent = '“' + text.split(' ').slice(-12).join(' ') + '”'; volume(0.03 / (loud || 1), 200);
       clearTimeout(saidTimer);
       if (holding) return;                                   // push-to-talk: nothing happens until the button is released
       const order = orderIn(text);                           // in a noisy room the sentence never "ends": catch a command at its tail
@@ -381,7 +388,15 @@ function micStop() { clearTimeout(saidTimer); // like engine.stop(), but keeps o
   if (e.stream) e.stream.getTracks().forEach(track => track.stop());
   e.sttReady = false; $('hear').textContent = '';
 }
+let hostMuted = false; try { hostMuted = localStorage.getItem('dig-host-muted') === '1'; } catch { /* voice on */ }
+function setHostMuted(on) {
+  hostMuted = on; try { localStorage.setItem('dig-host-muted', on ? '1' : '0'); } catch { /* not kept */ }
+  $('host-mute').classList.toggle('on', on); $('host-mute').setAttribute('aria-label', on ? 'Turn the guide’s voice on' : 'Turn the guide’s voice off');
+  if (on) { stopVoice(); if (engine && !micMuted) engine.mute(false); }
+  if (talk) $('hear').textContent = on ? 'Guide’s voice off. Read the answers, and keep talking.' : 'Guide’s voice on.';
+}
 async function speak(text, voiceId) {
+  if (hostMuted && !voiceId) { stopVoice(); if (engine && micOn && !holding) engine.mute(micMuted); return; } // silent session: the answer is on screen
   stopVoice();
   if (!soundOn || !text) return;
   const run = voiceRun; audioReady();
@@ -869,7 +884,7 @@ $('mic-mute').addEventListener('pointerdown', () => {
   pushTimer = setTimeout(() => { // held: push-to-talk
     if (!engine || !micOn) return;
     holding = true; latest = ''; stopVoice(); clearTimeout(saidTimer); engine.clearWords(); engine.mute(false);
-    $('mic-mute').classList.add('hold'); $('hear').textContent = LANG === 'fr' ? 'Parle… relâche pour envoyer.' : 'Speak… release to send.'; volume(0.012 / (loud || 1));
+    $('mic-mute').classList.add('hold'); $('hear').textContent = LANG === 'fr' ? 'Parle… relâche pour envoyer.' : 'Speak… release to send.'; volume(0.03 / (loud || 1), 200);
   }, 280);
 });
 for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('mic-mute').addEventListener(type, () => {
@@ -883,6 +898,8 @@ for (const type of ['pointerup', 'pointerleave', 'pointercancel']) $('mic-mute')
 });
 $('mic-mute').onclick = () => { if (performance.now() - holdStart > 280) return; setMicMuted(!micMuted); }; // a short tap mutes or unmutes
 $('mic-mute').oncontextmenu = event => event.preventDefault();
+$('host-mute').onclick = () => setHostMuted(!hostMuted);
+$('host-mute').classList.toggle('on', hostMuted);
 $('swipe').onclick = event => {
   if (event.detail && swipedFromPeek) return; // a swipe may also generate a click on the button
   step(1);
@@ -1043,7 +1060,7 @@ $('sh-audio').onclick = async () => {
   summaryOn = true; const run = ++summaryRun; $('sh-audio').textContent = '■ Stop'; audioReady();
   for (let i = sharedAt; i < sharedCount && summaryOn && run === summaryRun && view === 'shared'; i++) {
     const card = dig.cards[i]; sharedGo(i);
-    await speak(`${card.headline || card.title}. ${firstSentence(card.spoken || card.text)}`);
+    await speak(`${card.headline || card.title}. ${firstSentence(card.spoken || card.text)}`, voiceFor(guideKey)); // asked for explicitly: plays even if the guide's voice is off
     if (run === summaryRun) await new Promise(resolve => setTimeout(resolve, 450));
   }
   if (run === summaryRun) { summaryOn = false; $('sh-audio').textContent = '▶ Hear the summary'; }
@@ -1382,7 +1399,7 @@ const FR = {
   'Try again': 'Réessayer', 'ask the guide once more': 'redemande au guide', 'Your guide is finding where to begin…': 'Ton guide cherche par où commencer…',
   'Digging…': 'On creuse…', 'Digging deeper…': 'On creuse plus loin…', 'Following the music…': 'On suit la musique…', 'Asking your guide…': 'On demande à ton guide…',
   'Your guide is not answering': 'Ton guide ne répond pas', 'Listening… just talk.': 'J’écoute… parle.', 'Starting the microphone…': 'Activation du micro…',
-  'Your guide is speaking. Just talk to interrupt.': 'Ton guide parle. Parle pour l’interrompre.', 'Go on…': 'Vas-y…', 'My Flow': 'Mon Flow', 'Love': 'Love', 'Workout': 'Sport', 'Happy': 'Bonne humeur', 'Chill': 'Chill', 'Party': 'Soirée', 'Discovery': 'Découverte', 'Library': 'Bibliothèque', 'Focus': 'Concentration', 'Tune it to your Flow': 'Accorde-le à ton Flow', '· Flow:': '· Flow :', 'Daily Dig': 'Le Dig du jour', 'From your digs': 'Tiré de tes digs', 'From your likes': 'D’après tes favoris', 'From your history': 'D’après ton historique', 'Start here': 'Commence ici', 'Every song has a story. Tap to dig one.': 'Chaque titre a une histoire. Touche pour creuser.', 'Mute mic': 'Couper le micro', 'Unmute mic': 'Réactiver le micro', 'Microphone muted. Hold the mic to talk, or type.': 'Micro coupé. Maintiens le micro pour parler, ou écris.', 'Ask': 'Demander',
+  'Your guide is speaking. Just talk to interrupt.': 'Ton guide parle. Parle pour l’interrompre.', 'Go on…': 'Vas-y…', 'Guide’s voice off. Read the answers, and keep talking.': 'Voix du guide coupée. Lis les réponses, et continue à parler.', 'Guide’s voice on.': 'Voix du guide activée.', 'My Flow': 'Mon Flow', 'Love': 'Love', 'Workout': 'Sport', 'Happy': 'Bonne humeur', 'Chill': 'Chill', 'Party': 'Soirée', 'Discovery': 'Découverte', 'Library': 'Bibliothèque', 'Focus': 'Concentration', 'Tune it to your Flow': 'Accorde-le à ton Flow', '· Flow:': '· Flow :', 'Daily Dig': 'Le Dig du jour', 'From your digs': 'Tiré de tes digs', 'From your likes': 'D’après tes favoris', 'From your history': 'D’après ton historique', 'Start here': 'Commence ici', 'Every song has a story. Tap to dig one.': 'Chaque titre a une histoire. Touche pour creuser.', 'Mute mic': 'Couper le micro', 'Unmute mic': 'Réactiver le micro', 'Microphone muted. Hold the mic to talk, or type.': 'Micro coupé. Maintiens le micro pour parler, ou écris.', 'Ask': 'Demander',
   'Sent to your friend ✓': 'Envoyé à ton ami ✓', 'Delivered ✓': 'Distribué ✓', 'Cancel': 'Annuler', 'New Message': 'Nouveau message', 'To:': 'À :', 'Copy link': 'Copier le lien', 'More': 'Plus', 'A dig from a friend': 'Un dig envoyé par un ami', 'Dig further from here': 'Creuser à partir d’ici',
   'Made with DeezerDig · Don’t just listen. Dig.': 'Fait avec DeezerDig · N’écoute pas seulement. Creuse.', '▶ Hear the summary': '▶ Écouter le résumé', '■ Stop': '■ Arrêter',
   'Your dig': 'Ton dig', 'Your dig playlist': 'Ta playlist de dig', 'See what a friend receives': 'Voir ce que reçoit un ami', 'Save as Deezer playlist': 'Enregistrer en playlist Deezer', 'Start another dig': 'Nouveau dig', 'Back to Deezer': 'Retour à Deezer',

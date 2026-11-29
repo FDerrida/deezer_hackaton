@@ -807,3 +807,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .mic-mute { touch-action: none; user-select: none; -webkit-user-select: none; }
 .mic-mute.hold { background: var(--purple); border-color: var(--purple); color: #fff; transform: scale(1.18); }
 .mic-mute.hold .slash { display: none; }
+
+/* talk mode row: reel, mic, guide voice, heart. "Another song" is asked by voice there. */
+.story.talking #other { display: none; }
+.host-mute.on .wave { display: none; }
