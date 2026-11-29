@@ -771,7 +771,10 @@ function setMicMuted(on) {
   $('hear').textContent = on ? 'Microphone muted. Type, or unmute to talk.' : 'Listening… just talk.';
 }
 $('mic-mute').onclick = () => setMicMuted(!micMuted);
-$('swipe').onclick = () => step(1); // tapping the peek also goes to the next card
+$('swipe').onclick = event => {
+  if (event.detail && swipedFromPeek) return; // a swipe may also generate a click on the button
+  step(1);
+};
 $('other').onclick = () => tell('Another song.', '', 'Following the music…');
 $('ask').addEventListener('submit', event => {
   event.preventDefault(); const text = $('ask-input').value.trim(); if (!text) return;
@@ -785,13 +788,24 @@ document.addEventListener('keydown', event => {
   if (event.key === 'ArrowRight' && view === 'story') $('other').click();
 });
 let touch = null, wheelLock = 0, wheelLast = 0;
+let swipedFromPeek = false;
 const swiping = () => view === 'story' || view === 'shared';
-document.addEventListener('pointerdown', event => { touch = swiping() && !event.target.closest('button, input, a') ? [event.clientX, event.clientY] : null; });
+// A swipe may start anywhere on the card, including on a button: the bottom of the screen, where the thumb rests,
+// is all buttons. Only text fields are left alone. If a swipe started on a button, the click that follows is dropped.
+let swallowClick = false;
+document.addEventListener('pointerdown', event => {
+  swipedFromPeek = false; swallowClick = false;
+  const control = event.target.closest('button, a'), field = event.target.closest('input, textarea, .share-sheet, .compose');
+  touch = swiping() && !field ? { x: event.clientX, y: event.clientY, fromPeek: view === 'story' && control === $('swipe'), control: !!control } : null;
+});
+document.addEventListener('click', event => { // capture phase: runs before the button's own handler
+  if (swallowClick && event.detail) { swallowClick = false; event.stopPropagation(); event.preventDefault(); }
+}, true);
 document.addEventListener('pointermove', event => { // act as soon as the finger has travelled, so a lost "up" event cannot swallow the swipe
   if (!touch) return;
-  const dx = event.clientX - touch[0], dy = event.clientY - touch[1];
-  if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) { touch = null; step(dy < 0 ? 1 : -1); }
-  else if (dx < -70 && Math.abs(dx) > Math.abs(dy) && view === 'story') { touch = null; $('other').click(); }
+  const dx = event.clientX - touch.x, dy = event.clientY - touch.y;
+  if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) { swipedFromPeek = touch.fromPeek; swallowClick = touch.control; touch = null; clearTimeout(holdTimer); step(dy < 0 ? 1 : -1); }
+  else if (dx < -70 && Math.abs(dx) > Math.abs(dy) && view === 'story' && !touch.control) { touch = null; $('other').click(); }
 });
 for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { touch = null; });
 document.addEventListener('dragstart', event => { if (swiping()) event.preventDefault(); });
