@@ -108,18 +108,24 @@ def translate(client, model, cards, language):
     fields = [{'headline': c.get('headline', ''), 'text': c.get('text', ''), 'say': c.get('say', ''), 'tag': c.get('tag', '')} for c in cards]
     schema = {'type': 'array', 'items': {'type': 'object', 'properties': {k: {'type': 'string'} for k in ('headline', 'text', 'say', 'tag')},
                                          'required': ['headline', 'text', 'say', 'tag']}}
-    prompt = (f'Translate these music story cards into natural, everyday {language}, as a friend would say them. Keep every fact, '
+    prompt = (f'Translate EVERY field of EVERY one of these music story cards (headline, text, say and tag) into natural, everyday {language}, as a friend would say them. Keep every fact, '
               'date and digit. Never translate the names of artists, songs, albums or groups. "headline": at most five words. '
               f'"say" is spoken aloud: translate its lead-in too (no English words left), numbers stay written as words. "tag": one lowercase {language} word. '
               'Return the cards in the same order.\n' + json.dumps(fields, ensure_ascii=False))
-    try:
-        response = client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(
-            response_mime_type='application/json', response_json_schema=schema, max_output_tokens=3000))
-        out = json.loads(response.text or '[]')
-    except Exception:
-        return cards
-    if not isinstance(out, list) or len(out) != len(cards):
-        return cards
+    out = None
+    for _ in range(3):   # a cut-off or malformed answer is asked again: a card must never stay in the wrong language
+        try:
+            response = client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(
+                response_mime_type='application/json', response_json_schema=schema, max_output_tokens=8000))
+            out = json.loads(response.text or '[]')
+        except Exception:
+            out = None
+        if (isinstance(out, list) and len(out) == len(cards) and all(isinstance(t, dict) for t in out)
+                and not any((t.get('text') or '').strip() == f['text'].strip() for t, f in zip(out, fields))):   # really translated
+            break
+        out = None
+    if out is None:
+        return []        # better no card (the search is tried again) than an English card in a French session
     for card, t in zip(cards, out):
         for key in ('headline', 'text', 'say', 'tag'):
             if isinstance(t.get(key), str) and t[key].strip():
