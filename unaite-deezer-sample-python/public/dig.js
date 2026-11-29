@@ -298,6 +298,7 @@ async function playPreview(song) {
 }
 async function playSong(song) {
   stopMusic(); playback = ''; nowPlaying = song;
+  setTimeout(() => { if (nowPlaying === song) prepareDig(song); }, 400);
   $('pb-title').textContent = song.title; $('pb-artist').textContent = song.artist; if (song.cover) $('pb-cover').src = song.cover;
   for (const id of ['m-title', 'fp-title', 'fp-head-title']) $(id).textContent = song.title;
   for (const id of ['m-artist', 'fp-artist']) $(id).textContent = song.artist;
@@ -662,13 +663,21 @@ function renderFlows() {
   $('flow-name').textContent = (FLOWS.find(f => f[0] === flowMood) || FLOWS[0])[1];
 }
 const LENS_CODE = { 'The song': 'SONG', 'The scene': 'SCENE', 'The era': 'ERA', 'The sound': 'SOUND', 'The look': 'LOOK', 'The ripple': 'RIPPLE', 'In their words': 'WORDS' };
-async function research(song, avoid) {
+// The cards for a song are prepared when the song starts playing, so tapping Dig does not wait for the search.
+let ahead = null;
+function prepareDig(song) {
+  if (!song || !song.id || view === 'story' || FRIEND || (ahead && ahead.song === song)) return;
+  if (recordedDig(song)) return;
+  const entry = { song, cards: null }; ahead = entry;
+  entry.promise = research(song, [], true).then(cards => { entry.cards = cards; return cards; }).catch(() => []);
+}
+async function research(song, avoid, fresh) {
   // When the dig moved to another song, it carries on along the trail: the lenses already travelled are not started again.
-  const moved = dig.seed && song !== dig.seed || dig.cards.some(c => c.song && c.song !== song);
+  const moved = !fresh && (dig.seed && song !== dig.seed || dig.cards.some(c => c.song && c.song !== song));
   const seenLenses = moved ? [...new Set(dig.cards.map(c => LENS_CODE[c.lens]).filter(Boolean))] : [];
   const data = await post('/api/dig/research', { subject: subjectFor(song), language: LANG, avoid: (avoid || []).slice(-20).map(h => String(h).slice(0, 110)),
     ...((listenerLines || flowMood) ? { listener: [flowLine(), listenerLines].filter(Boolean).join(' ').slice(0, 790) } : {}), ...(seenLenses.length && seenLenses.length < 7 ? { seen: seenLenses } : {}), ...(guideVoice ? { guide: guideVoice } : {}) });
-  const gallery = await artistGallery(song.artist), used = dig.cards.filter(c => c.artist === song.artist).length;
+  const gallery = await artistGallery(song.artist), used = fresh ? 0 : dig.cards.filter(c => c.artist === song.artist).length;
   const portrait = gallery[0] || song.photo || song.cover || '';
   const cards = (data.cards || []).map((c, i) => ({ text: c.text, spoken: c.say || c.text, headline: c.headline, title: song.title, artist: song.artist,
     photo: portrait, reason: '', asked: '', song, end: false, credit: '', crop: (used + i) % 4, about: c.image || '',
@@ -769,7 +778,7 @@ function setTalk(on, quiet) {
   $('talk-label').textContent = on ? 'Back to cards' : 'Talk to your guide';
   $('sound').textContent = on ? '● Live · tap to stop' : '🎙 Talk live'; $('sound').classList.toggle('live', on);
   if (!on) { stopVoice(); micStop(); duck(false); return; }
-  audioReady(); duck(false);
+  audioReady(); duck(false); $('hear').textContent = LANG === 'fr' ? 'Connexion au guide…' : 'Connecting to your guide…';
   micStart().then(() => { if (talk && !quiet && !busy && dig.cards[dig.at]) speak(dig.cards[dig.at].spoken || dig.cards[dig.at].text); });
 }
 // A dig that starts from words (typed, spoken, or a scene card) and not from a playing song: a web search first finds
@@ -832,7 +841,9 @@ async function startDig(start, resume, seed, plain) {
     dig.frozen = true; dig.cards.push(...recorded.map(c => ({ ...c, song: seed }))); setBusy(false); renderCard(0); return;
   }
   if (seed && !resume) { // a song is playing: search the web about it and write the cards from what is found
-    const found = await research(seed).catch(() => []);
+    let found = ahead && ahead.song === seed ? await ahead.promise : [];   // prepared when the song started
+    ahead = null;
+    if (!found.length) found = await research(seed).catch(() => []);
     if (mine !== epoch) return;
     if (found.length) {
       dig.cards.push(...found); setBusy(false); renderCard(0);
