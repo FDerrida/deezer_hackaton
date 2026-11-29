@@ -50,3 +50,38 @@ Les instructions complètes sont dans `unaite-deezer-sample-python/README.fr.md`
 - Dépôt (privé) : https://github.com/FDerrida/deezer_hackaton [comment le jury obtient l'accès]
 - Vidéo de démo de secours : [lien]
 - Support de pitch : [lien, ou « présenté en direct depuis la page /pitch »]
+
+---
+
+## Formulaire de soumission : ce qu'il faut préparer
+
+| Le formulaire demande | Notre réponse |
+|---|---|
+| Nom de l'équipe | Flowzy |
+| Pour chaque membre : nom complet, e-mail, école (3 obligatoires, 4e optionnel) | [à remplir : nom, e-mail, école, pour chaque membre] |
+| Nom du projet | DeezerDig |
+| Pitch (2 phrases max) | Le streaming te donne tous les titres, mais pas l'histoire derrière. DeezerDig transforme le titre que tu écoutes en cartes d'histoires sourcées sur sa culture, à faire défiler, avec un guide à qui tu peux parler. |
+| Lien du dépôt GitHub | https://github.com/FDerrida/deezer_hackaton [doit être public, voir la note ci-dessous] |
+| Instructions d'installation | `unaite-deezer-sample-python/README.fr.md` (anglais : `README.md`) |
+| Lien de démo en direct ou de vidéo | [à remplir : lien vidéo, réglé sur « toute personne ayant le lien »] |
+| Lien du pitch deck | [à remplir : lien vers les slides, réglé sur « toute personne ayant le lien »] |
+
+Note sur « public » : les organisateurs demandent que tous les liens soient publics. Le dépôt est privé aujourd'hui, et le kit
+de départ précise que le SDK, l'API et le dataset Deezer sont réservés au hackathon. Demande au staff ce qu'il préfère
+(dépôt public, ou invitation pour le jury) avant de changer la visibilité. Teste chaque lien en navigation privée.
+
+Format du pitch (message du staff) : une seule session à partir de 14 h à la cafétéria. 4 minutes de présentation, 2 minutes de questions.
+
+## Texte des slides (pour le pitch deck)
+
+1. **Culture** — Chaque titre porte une culture. On l'entend rarement.
+2. **Conviction** — La musique est un art. L'art, c'est la culture.
+3. **Swipe** — L'histoire continue. La musique suit. *(démo en direct)*
+4. **Voix** — Et je peux demander. À voix haute. *(démo en direct)*
+5. **Pour moi** — Il sait ce que j'aime. *(démo en direct)*
+6. **Partage** — Mon ami reçoit l'histoire aussi. *(démo en direct)*
+7. **Retour** — Demain, le dig continue. *(démo en direct)*
+8. **Pourquoi Deezer** — Une raison d'ouvrir l'appli.
+9. **Comment** — Trois briques, en direct : Deezer, Gemini avec Google Search, la voix Gradium.
+10. **Conclusion** — N'écoute pas seulement. Creuse.
+11. **Questions** — Si on nous demande…

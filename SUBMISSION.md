@@ -50,3 +50,38 @@ Full instructions are in `unaite-deezer-sample-python/README.md`.
 - Repository (private): https://github.com/FDerrida/deezer_hackaton [how the jury gets access]
 - Backup demo video: [link]
 - Pitch deck: [link, or "presented live from the /pitch page"]
+
+---
+
+## Submission form: what to have ready
+
+| The form asks for | Our answer |
+|---|---|
+| Team name | Flowzy |
+| Each member: full name, email, school (3 required, 4th optional) | [fill in: name, email, school, for each member] |
+| Project name | DeezerDig |
+| Pitch (2 sentences max) | Streaming gives you every song, but not the story behind it. DeezerDig turns the song you are playing into swipeable, sourced story cards about its culture, with a guide you can talk to. |
+| GitHub repository link | https://github.com/FDerrida/deezer_hackaton [must be public, see the note below] |
+| Setup instructions | `unaite-deezer-sample-python/README.md` (French: `README.fr.md`) |
+| Live demo or demo video link | [fill in: video link, set to "anyone with the link"] |
+| Pitch deck link | [fill in: link to the slides, set to "anyone with the link"] |
+
+Note on "public": the organisers ask for every link to be public. The repository is private today, and the starter kit says
+the Deezer SDK, API and dataset are for the hackathon only. Ask the staff which they want (public repository, or an
+invitation for the judges) before changing the visibility. Test every link in a private browser window.
+
+Pitch format (staff message): one session from 14:00 in the cafeteria. 4 minutes to present, 2 minutes of questions.
+
+## Slide text (for the pitch deck)
+
+1. **Culture** — Every song carries a culture. We rarely hear it.
+2. **Belief** — Music is art. Art is culture.
+3. **Swipe** — The story continues. The music follows. *(live demo)*
+4. **Talk** — And I can ask. Out loud. *(live demo)*
+5. **Made for you** — It knows what I love. *(live demo)*
+6. **Share** — My friend gets the story too. *(live demo)*
+7. **Come back** — Tomorrow, the dig continues. *(live demo)*
+8. **Why Deezer** — A reason to open the app.
+9. **How** — Three pieces, working live: Deezer, Gemini with Google Search, Gradium voice.
+10. **Close** — Don't just listen. Dig.
+11. **Questions** — If they ask…

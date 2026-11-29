@@ -41,6 +41,7 @@ MAX_NOTES = 1500
 MAX_UTTERANCE = 2000
 MAX_TALK_MESSAGES = 120
 LIVE_EXAMPLE = 'example_1'  # The home page's example folder that /talk reads context from and writes to.
+DIG_CACHE = {}  # first cards per song and language, kept in memory for an hour
 LANGUAGES = {'en': 'English', 'fr': 'French', 'es': 'Spanish', 'pt': 'Portuguese', 'de': 'German'}
 VOICE_ID = re.compile(r'[A-Za-z0-9_-]{4,64}')
 # Best-effort personalization. These field names are guesses at the Pipe schema: any query that
@@ -967,11 +968,18 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
                 log.warning('Dig research failed (%s): %s', type(exc).__name__, str(exc)[:160])
                 return None
 
+        # The first set of cards for a song is kept for an hour: opening the same song again is instant and does not
+        # depend on the search answering a second time.
+        import time as _time
+        key = (subject.strip(), language, guide, listener, tuple(seen)) if not avoid else None
+        kept = DIG_CACHE.get(key) if key else None
+        if kept and _time.time() - kept[0] < 3600:
+            return jsonify(cards=kept[1])
         cards = None
-        for round_number in range(2):
-            pool = ThreadPoolExecutor(max_workers=2)
+        for round_number in range(3):
+            pool = ThreadPoolExecutor(max_workers=3)
             try:
-                for done in as_completed([pool.submit(attempt) for _ in range(2)]):
+                for done in as_completed([pool.submit(attempt) for _ in range(3)]):
                     if done.result():
                         cards = done.result()
                         break
@@ -982,6 +990,10 @@ def create_app(config=None, *, transport=upstream_transport, media_transport=fet
             log.warning('Dig research: no sourced card in round %s', round_number + 1)
         if not cards:
             return error('research_failed', 502)
+        if key:
+            if len(DIG_CACHE) > 200:
+                DIG_CACHE.clear()
+            DIG_CACHE[key] = (_time.time(), cards)
         return jsonify(cards=cards)
 
     @app.post('/api/voice/speak')

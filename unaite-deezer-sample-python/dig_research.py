@@ -87,7 +87,7 @@ Rules:
 - Only facts you found in the search results. No invented sessions, lawsuits, feuds, dates or quotes. Nothing about
   private life, health or relationships.
 - Tone: a friend with a juicy, true tidbit. Punchy, a little cheeky, never a history lesson.
-- Write in {language}.
+- Write HEADLINE, TEXT, SAY and TAG in {language}, lead-ins included (any example in another language only shows the tone).
 {avoid}
 Output exactly one card per line, nothing else, in this form:
 LENS | HEADLINE (at most five words, no full stop) | TEXT (one or two short sentences, at most 34 words) | IMAGE | SAY | TAG
@@ -98,12 +98,39 @@ sentences, with contractions and a natural lead-in (vary it: "Okay, so...", "Get
 In SAY only, write numbers as words. In TEXT and HEADLINE keep digits (2020, 39 days). Never translate or change names
 of artists, songs, albums or groups, in any field.
 Example line:
-SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before. | unity
-LANGUAGE: write every HEADLINE, TEXT, SAY and TAG in {language}, in natural everyday {language}, including the TAG and the lead-ins of SAY: no English words such as "Get this" or "Okay, so" unless {language} is English (in French, for example: "Bon, écoute ça.", "Figure-toi que…", "Alors voilà."). The examples and the style notes above are in English only to show the tone: follow the tone, never their language. Keep only the LENS label exactly as given, in English capitals, and never translate names of artists, songs or albums.
-"""
+SCENE | Marseille united its crews | In 2020, eight rappers from rival districts recorded one track together. | Marseille | Okay, so get this. In twenty-twenty, eight rappers from rival parts of Marseille got on one track. Together. That just didn't happen before. | unity"""
+
+
+def translate(client, model, cards, language):
+    """The same cards in another language. The search itself runs in English, where it is most reliable; the facts,
+    names, digits and sources are kept exactly, only the wording changes."""
+    from google.genai import types
+    fields = [{'headline': c.get('headline', ''), 'text': c.get('text', ''), 'say': c.get('say', ''), 'tag': c.get('tag', '')} for c in cards]
+    schema = {'type': 'array', 'items': {'type': 'object', 'properties': {k: {'type': 'string'} for k in ('headline', 'text', 'say', 'tag')},
+                                         'required': ['headline', 'text', 'say', 'tag']}}
+    prompt = (f'Translate these music story cards into natural, everyday {language}, as a friend would say them. Keep every fact, '
+              'date and digit. Never translate the names of artists, songs, albums or groups. "headline": at most five words. '
+              f'"say" is spoken aloud: translate its lead-in too (no English words left), numbers stay written as words. "tag": one lowercase {language} word. '
+              'Return the cards in the same order.\n' + json.dumps(fields, ensure_ascii=False))
+    try:
+        response = client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(
+            response_mime_type='application/json', response_json_schema=schema, max_output_tokens=3000))
+        out = json.loads(response.text or '[]')
+    except Exception:
+        return cards
+    if not isinstance(out, list) or len(out) != len(cards):
+        return cards
+    for card, t in zip(cards, out):
+        for key in ('headline', 'text', 'say', 'tag'):
+            if isinstance(t.get(key), str) and t[key].strip():
+                card[key] = t[key].strip()[:14].lower() if key == 'tag' else t[key].strip()
+    return cards
 
 
 def research(client, model, subject, language='English', count=6, avoid=(), listener='', seen=(), guide=''):
+    if language != 'English':   # search and write in English (the search is far more reliable there), then translate
+        cards = research(client, model, subject, 'English', count, avoid, listener, seen, guide)
+        return translate(client, model, cards, language) if cards else cards
     """Returns a list of {'lens', 'headline', 'text', 'sources': [{'title', 'url'}]} with at least one source each."""
     from google.genai import types
     avoid_line = ('- Do not repeat these stories: ' + '; '.join(avoid) + '\n') if avoid else ''
@@ -185,6 +212,9 @@ def _fields(text, minimum):
 
 
 def answer(client, model, subject, question, language='English', guide=''):
+    if language != 'English':
+        card = answer(client, model, subject, question + f' (the question is asked in {language})', 'English', guide)
+        return translate(client, model, [card], language)[0] if card else card
     """A sourced answer to a listener's question, as one card. None when nothing reliable was found."""
     text, sources = _grounded(client, model, f"""A listener is exploring the culture around the song {subject}. They ask: "{question}"
 Search the web and answer from what you find. If the search finds nothing reliable, say so plainly in TEXT instead of guessing.

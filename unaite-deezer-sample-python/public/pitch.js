@@ -2,7 +2,7 @@
 // The pitch, beat by beat: what to say on the left, the live app in a phone frame on the right.
 const $ = id => document.getElementById(id);
 const BEATS = [
-  { at: '0:00', name: 'Cold open', title: 'Everyone here knows this song. Nobody here knows this.', demo: true,
+  { at: '0:00', name: 'Culture', title: 'Every song carries a culture. We rarely hear it.', demo: true,
     say: 'Everyone in this room knows this song. Nobody in this room knows this.',
     act: 'The song is already playing when you start. Say the line, tap Dig on the cover, and let the jury read the first card. Do not read it for them.',
     note: 'No hello, no team name yet (it comes in the next beat). Five seconds of music before you speak. The first card must be true and checked.' },
@@ -43,7 +43,7 @@ const BEATS = [
     act: '', note: 'Also ready. Different from an AI DJ: you can ask it, it plays the proof, and you can share the story. Cost: one short text per card. Artists: they gain a place to tell their story; nothing is said in their name. Privacy: your questions are shared only if you choose.' },
 ];
 const BEATS_FR = [
-  ['Ouverture', 'Tout le monde ici connaît ce titre. Personne ne connaît ça.', 'Tout le monde dans cette salle connaît ce titre. Personne dans cette salle ne connaît ça.'],
+  ['Culture', 'Chaque titre porte une culture. On l’entend rarement.', 'Tout le monde dans cette salle connaît ce titre. Personne dans cette salle ne connaît ça.'],
   ['Conviction', 'La musique est un art. L’art, c’est la culture.', 'La musique est un art. L’art, c’est la culture. Mais on l’écoute comme on boit de l’eau : ça passe, et on n’apprend rien. Nous sommes Flowzy, et nous avons créé Dig pour profiter d’un titre et entrer dans son univers en même temps.'],
   ['Swipe', 'L’histoire continue. La musique suit.', 'Je glisse, comme sur un reel. Chaque carte est un morceau de l’histoire, écrit pour ce titre, maintenant. Et quand l’histoire change d’artiste, la musique change avec elle.'],
   ['Voix', 'Et je peux demander. À voix haute.', 'Quand je suis curieux, je demande. Mon guide répond avec sa voix, et je peux l’interrompre, comme une personne.'],
@@ -641,7 +641,11 @@ let deck = null; try { deck = JSON.parse(localStorage.getItem(deckKey()) || 'nul
 if (!Array.isArray(deck) || !deck.length) deck = ORIG.beats.map((b, i) => { // start from the built-in slides, with any earlier edits
   const own = edits[LANG + ':' + i] || {}; return { solo: i === 0, src: i, name: own.name || (LANG === 'fr' ? ORIG.fr[i][0] : b.name), title: own.title || (LANG === 'fr' ? ORIG.fr[i][1] : b.title) }; });
 edits = {};
-if (!deck.some(d => 'solo' in d)) deck[0].solo = true; // a deck saved before text-only slides existed: the first slide is the announcement
+if (!deck.some(d => 'solo' in d)) deck[0].solo = true;
+{ // the opening line changed: a saved deck that still has the old, unedited opening gets the new one
+  const first = deck.find(d => d.src === 0), olds = ['Everyone here knows this song. Nobody here knows this.', 'Tout le monde ici connaît ce titre. Personne ne connaît ça.'];
+  if (first && olds.includes(first.title)) { first.title = LANG === 'fr' ? ORIG.fr[0][1] : ORIG.beats[0].title; first.name = 'Culture'; }
+} // a deck saved before text-only slides existed: the first slide is the announcement
 function saveDeck() { try { localStorage.setItem(deckKey(), JSON.stringify(deck)); } catch { /* not saved */ } }
 function applyDeck() { // the page reads BEATS, BEATS_FR and DIRECT by position: rebuild them in the deck's order
   const blank = { at: '', say: '', act: '', note: '', demo: false };
